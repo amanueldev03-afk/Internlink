@@ -34,8 +34,9 @@ InternLink is an AI-powered university internship and career development platfor
    cp apps/worker/.env.example apps/worker/.env
    cp services/ai-service/.env.example services/ai-service/.env
    Generate a unique API secret with `openssl rand -hex 32` and replace the
-   `JWT_SECRET` placeholders in both `.env` and `apps/api/.env`. The secret must
-   be at least 32 characters; do not use the example placeholder in production.
+   blank `JWT_SECRET` values in both `.env` and `apps/api/.env`. The secret must
+   be at least 32 characters. Compose reads the root `.env`; the local API reads
+   `apps/api/.env`.
 3. Start infrastructure:
    docker compose up -d postgres redis minio
 4. Start API:

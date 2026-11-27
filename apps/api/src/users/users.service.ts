@@ -59,28 +59,30 @@ export class UsersService {
     try {
       return await this.createStudent(data);
     } catch (error) {
-      if (this.isUniqueConstraint(error, 'email')) {
+      if (this.isUniqueConstraint(error, 'User', 'email')) {
         return null;
       }
-      if (!this.isUniqueConstraint(error, 'name')) throw error;
+      if (!this.isUniqueConstraint(error, 'Role', 'name')) throw error;
     }
 
     try {
       return await this.createStudent(data);
     } catch (error) {
-      if (this.isUniqueConstraint(error, 'email')) return null;
+      if (this.isUniqueConstraint(error, 'User', 'email')) return null;
       throw error;
     }
   }
 
-  private isUniqueConstraint(error: unknown, field: string) {
+  private isUniqueConstraint(error: unknown, model: string, field: string) {
     if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
       return false;
     }
 
-    const target = error.meta?.target;
+    const { modelName, target } = error.meta ?? {};
+    if (modelName !== undefined && modelName !== model) return false;
+
     return Array.isArray(target)
-      ? target.includes(field)
-      : typeof target === 'string' && (target === field || target.endsWith(`_${field}_key`));
+      ? target.length === 1 && target[0] === field
+      : target === field || target === `${model}_${field}_key`;
   }
 }

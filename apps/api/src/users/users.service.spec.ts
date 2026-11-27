@@ -17,11 +17,11 @@ describe('UsersService', () => {
     lastName: 'User',
   };
 
-  const uniqueConstraintError = (target: string[]) =>
+  const uniqueConstraintError = (target: string | string[], modelName?: string) =>
     new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
       code: 'P2002',
       clientVersion: 'test',
-      meta: { target },
+      meta: { target, modelName },
     });
 
   beforeEach(() => {
@@ -44,12 +44,15 @@ describe('UsersService', () => {
     });
   });
 
-  it('returns null for an email unique conflict', async () => {
-    tx.user.create.mockRejectedValue(uniqueConstraintError(['email']));
+  it.each([{ target: ['email'] }, { target: 'User_email_key' }])(
+    'returns null for an email unique conflict targeting $target',
+    async ({ target }) => {
+      tx.user.create.mockRejectedValueOnce(uniqueConstraintError(target));
 
-    await expect(service.createStudentSafely(data)).resolves.toBeNull();
-    expect(tx.role.upsert).toHaveBeenCalledTimes(1);
-  });
+      await expect(service.createStudentSafely(data)).resolves.toBeNull();
+      expect(tx.role.upsert).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('retries when the STUDENT role is concurrently created', async () => {
     tx.role.upsert
@@ -61,10 +64,17 @@ describe('UsersService', () => {
     expect(tx.user.create).toHaveBeenCalledTimes(1);
   });
 
-  it('rethrows other unique constraint conflicts', async () => {
-    const error = uniqueConstraintError(['userId', 'roleId']);
-    tx.user.create.mockRejectedValue(error);
+  it.each([
+    { target: ['userId', 'roleId'] },
+    { target: ['email', 'organizationId'] },
+    { target: 'Other_email_key' },
+    { target: ['email'], modelName: 'Other' },
+    { target: 'Other_name_key' },
+  ])('rethrows unrelated unique conflicts targeting $target', async ({ target, modelName }) => {
+    const error = uniqueConstraintError(target, modelName);
+    tx.user.create.mockRejectedValueOnce(error);
 
     await expect(service.createStudentSafely(data)).rejects.toBe(error);
+    expect(tx.role.upsert).toHaveBeenCalledTimes(1);
   });
 });
