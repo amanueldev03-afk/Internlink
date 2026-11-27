@@ -68,6 +68,12 @@ const RENEW_PENDING_ATTEMPT_SCRIPT = `
   local pendingTtl = tonumber(ARGV[2])
   local attemptId = ARGV[3]
   for i = 1, 2 do
+    local score = redis.call('ZSCORE', KEYS[i], attemptId)
+    if not score or tonumber(score) <= now - pendingTtl then
+      return 0
+    end
+  end
+  for i = 1, 2 do
     redis.call('ZADD', KEYS[i], now, attemptId)
     redis.call('PEXPIRE', KEYS[i], pendingTtl)
   end
@@ -75,9 +81,14 @@ const RENEW_PENDING_ATTEMPT_SCRIPT = `
 `;
 
 const CLEAR_FAILURES_SCRIPT = `
-  local attemptId = ARGV[1]
-  if not redis.call('ZSCORE', KEYS[3], attemptId) or not redis.call('ZSCORE', KEYS[4], attemptId) then
-    return 0
+  local now = tonumber(ARGV[1])
+  local pendingTtl = tonumber(ARGV[2])
+  local attemptId = ARGV[3]
+  for i = 3, 4 do
+    local score = redis.call('ZSCORE', KEYS[i], attemptId)
+    if not score or tonumber(score) <= now - pendingTtl then
+      return 0
+    end
   end
   for i = 3, 4 do
     redis.call('ZREM', KEYS[i], attemptId)
@@ -168,6 +179,8 @@ export class AuthRateLimitService implements OnModuleDestroy {
       CLEAR_FAILURES_SCRIPT,
       4,
       ...this.keysFor(email, ip),
+      Date.now(),
+      PENDING_ATTEMPT_TTL_MS,
       attemptId,
     );
     if (Number(result) !== 1) {
@@ -205,7 +218,7 @@ export class AuthRateLimitService implements OnModuleDestroy {
   private async renewAttempt(attemptId: string, activeAttempt: ActiveAttempt) {
     if (this.activeAttempts.get(attemptId) !== activeAttempt) return;
     try {
-      await this.redis.eval(
+      const result = await this.redis.eval(
         RENEW_PENDING_ATTEMPT_SCRIPT,
         2,
         ...this.keysFor(activeAttempt.email, activeAttempt.ip).slice(2),
@@ -213,6 +226,13 @@ export class AuthRateLimitService implements OnModuleDestroy {
         PENDING_ATTEMPT_TTL_MS,
         attemptId,
       );
+      if (Number(result) !== 1) {
+        activeAttempt.lastRenewalError = new Error(
+          'Login attempt reservation expired before renewal',
+        );
+        this.stopAttemptRenewal(attemptId);
+        return;
+      }
       activeAttempt.lastRenewalError = undefined;
     } catch (error) {
       activeAttempt.lastRenewalError = error;
@@ -233,8 +253,9 @@ export class AuthRateLimitService implements OnModuleDestroy {
   }
 
   private keysFor(email: string, ip: string) {
+    const canonicalEmail = email.trim().toLowerCase();
     const accountIpKeys = [
-      `auth:login:failures:email:${this.hash(email)}`,
+      `auth:login:failures:email:${this.hash(canonicalEmail)}`,
       `auth:login:failures:ip:${this.hash(ip)}`,
     ];
     return [

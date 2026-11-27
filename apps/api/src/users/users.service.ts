@@ -8,7 +8,7 @@ export class UsersService {
 
   findByEmail(email: string) {
     return this.prisma.user.findFirst({
-      where: { email: { equals: email, mode: 'insensitive' } },
+      where: { email },
       include: { roles: { include: { role: true } } },
     });
   }

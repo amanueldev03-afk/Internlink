@@ -37,9 +37,19 @@ describe('UsersService', () => {
     const user = { id: 'student', email: 'Student@Example.com' };
     prisma.user.findFirst.mockResolvedValue(user);
 
-    await expect(service.findByEmail('student@example.com')).resolves.toBe(user);
+    await expect(service.findByEmail('STUDENT@example.com')).resolves.toBe(user);
     expect(prisma.user.findFirst).toHaveBeenCalledWith({
-      where: { email: { equals: 'student@example.com', mode: 'insensitive' } },
+      where: { email: 'STUDENT@example.com' },
+      include: { roles: { include: { role: true } } },
+    });
+  });
+
+  it('uses literal equality for email addresses containing underscores', async () => {
+    prisma.user.findFirst.mockResolvedValue(null);
+
+    await expect(service.findByEmail('a_b@example.com')).resolves.toBeNull();
+    expect(prisma.user.findFirst).toHaveBeenCalledWith({
+      where: { email: 'a_b@example.com' },
       include: { roles: { include: { role: true } } },
     });
   });
