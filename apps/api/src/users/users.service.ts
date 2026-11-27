@@ -7,8 +7,8 @@ export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
   findByEmail(email: string) {
-    return this.prisma.user.findUnique({
-      where: { email },
+    return this.prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
       include: { roles: { include: { role: true } } },
     });
   }
@@ -59,13 +59,28 @@ export class UsersService {
     try {
       return await this.createStudent(data);
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
+      if (this.isUniqueConstraint(error, 'email')) {
         return null;
       }
+      if (!this.isUniqueConstraint(error, 'name')) throw error;
+    }
+
+    try {
+      return await this.createStudent(data);
+    } catch (error) {
+      if (this.isUniqueConstraint(error, 'email')) return null;
       throw error;
     }
+  }
+
+  private isUniqueConstraint(error: unknown, field: string) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+      return false;
+    }
+
+    const target = error.meta?.target;
+    return Array.isArray(target)
+      ? target.includes(field)
+      : typeof target === 'string' && (target === field || target.endsWith(`_${field}_key`));
   }
 }
