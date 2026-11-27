@@ -2,12 +2,14 @@
 // Business models will be expanded after relationship validation.
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [citext]
 }
 
 enum RoleName {
@@ -46,7 +48,7 @@ enum VerificationStatus {
 
 model User {
   id            String    @id @default(cuid())
-  email         String    @unique
+  email         String    @unique @db.Citext
   phone         String?
   passwordHash  String
   firstName     String
