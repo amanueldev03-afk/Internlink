@@ -331,14 +331,17 @@ export class OrganizationsService {
         existingCompany.companyProfile.user.memberships[0]?.organizationId ?? null;
 
       return this.prisma.$transaction(async (tx) => {
-        const updated = await tx.companyVerification.update({
-          where: { id: verificationId },
+        const result = await tx.companyVerification.updateMany({
+          where: { id: verificationId, status: VerificationStatus.PENDING },
           data: {
             status: nextStatus,
             notes,
             verifiedAt: input.decision === 'APPROVED' ? new Date() : null,
           },
         });
+        if (result.count === 0) {
+          throw new ConflictException('Company verification has already been reviewed');
+        }
 
         if (organizationId) {
           await tx.organizationMember.updateMany({
@@ -372,7 +375,7 @@ export class OrganizationsService {
           },
         });
 
-        return updated;
+        return tx.companyVerification.findUniqueOrThrow({ where: { id: verificationId } });
       });
     }
 
@@ -389,10 +392,13 @@ export class OrganizationsService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      const updatedMember = await tx.organizationMember.update({
-        where: { id: verificationId },
+      const result = await tx.organizationMember.updateMany({
+        where: { id: verificationId, status: VerificationStatus.PENDING },
         data: { status: nextStatus },
       });
+      if (result.count === 0) {
+        throw new ConflictException('Staff verification has already been reviewed');
+      }
 
       await tx.auditLog.create({
         data: {
@@ -417,7 +423,7 @@ export class OrganizationsService {
         },
       });
 
-      return updatedMember;
+      return tx.organizationMember.findUniqueOrThrow({ where: { id: verificationId } });
     });
   }
 

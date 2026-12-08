@@ -98,9 +98,7 @@ describe('UsersService', () => {
   });
 
   it('throws ConflictException when studentIdNumber is already registered', async () => {
-    tx.user.create.mockRejectedValueOnce(
-      uniqueConstraintError(['studentIdNumber'], 'StudentProfile'),
-    );
+    tx.user.create.mockRejectedValueOnce(uniqueConstraintError(['studentIdNumber'], 'User'));
 
     await expect(service.createStudentSafely(data)).rejects.toBeInstanceOf(ConflictException);
   });

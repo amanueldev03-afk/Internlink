@@ -58,10 +58,12 @@ describe('JwtStrategy', () => {
       companyProfile: {
         verification: { id: 'ver-1', status: 'VERIFIED' },
       },
+      loginSessions: [{ id: 'session-9' }],
     });
 
     const result = await strategy.validate({ sub: 'user-1', sid: 'session-9' });
 
+    expect(users.findAuthContextById).toHaveBeenCalledWith('user-1', 'session-9');
     expect(result).toEqual({
       id: 'user-1',
       userId: 'user-1',
@@ -85,9 +87,13 @@ describe('JwtStrategy', () => {
     });
   });
 
-  it('rejects inactive or missing users with UnauthorizedException', async () => {
+  it('rejects missing sid, inactive, missing users, or deleted/expired sessions with UnauthorizedException', async () => {
+    await expect(strategy.validate({ sub: 'user-1' })).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+
     users.findAuthContextById.mockResolvedValueOnce(null);
-    await expect(strategy.validate({ sub: 'missing' })).rejects.toBeInstanceOf(
+    await expect(strategy.validate({ sub: 'missing', sid: 'session-1' })).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
 
@@ -95,8 +101,19 @@ describe('JwtStrategy', () => {
       id: 'user-2',
       isActive: false,
       status: 'ACTIVE',
+      loginSessions: [{ id: 'session-2' }],
     });
-    await expect(strategy.validate({ sub: 'user-2' })).rejects.toBeInstanceOf(
+    await expect(strategy.validate({ sub: 'user-2', sid: 'session-2' })).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+
+    users.findAuthContextById.mockResolvedValueOnce({
+      id: 'user-3',
+      isActive: true,
+      status: 'ACTIVE',
+      loginSessions: [],
+    });
+    await expect(strategy.validate({ sub: 'user-3', sid: 'revoked-session' })).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
   });

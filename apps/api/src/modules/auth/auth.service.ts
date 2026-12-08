@@ -93,13 +93,7 @@ export class AuthService {
     const now = new Date();
     if (existing.revokedAt) {
       // Reuse of a rotated/revoked token invalidates all active sessions for that user.
-      await this.prisma.$transaction(async (tx) => {
-        await tx.refreshToken.updateMany({
-          where: { userId: existing.userId, revokedAt: null },
-          data: { revokedAt: now },
-        });
-        await tx.loginSession.deleteMany({ where: { userId: existing.userId } });
-      });
+      await this.revokeAllUserSessions(existing.userId, now);
       throw new UnauthorizedException('Refresh token has been revoked');
     }
 
@@ -120,29 +114,41 @@ export class AuthService {
       throw new UnauthorizedException('Account is inactive');
     }
 
-    const { refreshToken: nextRefreshToken, sessionId } = await this.prisma.$transaction(
-      async (tx) => {
-        const revoked = await tx.refreshToken.updateMany({
-          where: { id: existing.id, revokedAt: null },
-          data: { revokedAt: now },
-        });
-        if (revoked.count === 0) {
-          throw new UnauthorizedException('Refresh token has already been rotated');
-        }
-        await tx.loginSession.deleteMany({
-          where: { userId: existing.userId, tokenHash },
-        });
-        return this.issueSessionTokens(tx, existing.userId, clientIp, userAgent);
-      },
-    );
+    const rotationResult = await this.prisma.$transaction(async (tx) => {
+      const revoked = await tx.refreshToken.updateMany({
+        where: { id: existing.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      if (revoked.count === 0) {
+        return { rotated: false as const };
+      }
+      await tx.loginSession.deleteMany({
+        where: { userId: existing.userId, tokenHash },
+      });
+      const { refreshToken: nextRefreshToken, sessionId } = await this.issueSessionTokens(
+        tx,
+        existing.userId,
+        clientIp,
+        userAgent,
+      );
+      const accessToken = await this.signAccessToken(existing.user.id, existing.user.email, sessionId);
+      return {
+        rotated: true as const,
+        response: {
+          accessToken,
+          refreshToken: nextRefreshToken,
+          tokenType: 'Bearer' as const,
+          user: this.users.toSafeUser(existing.user),
+        },
+      };
+    });
 
-    const accessToken = await this.signAccessToken(existing.user.id, existing.user.email, sessionId);
-    return {
-      accessToken,
-      refreshToken: nextRefreshToken,
-      tokenType: 'Bearer',
-      user: this.users.toSafeUser(existing.user),
-    };
+    if (!rotationResult.rotated) {
+      await this.revokeAllUserSessions(existing.userId, now);
+      throw new UnauthorizedException('Refresh token has already been rotated');
+    }
+
+    return rotationResult.response;
   }
 
   async logout(rawRefreshToken?: string, currentUser?: AuthenticatedUser) {
@@ -179,8 +185,8 @@ export class AuthService {
           await tx.loginSession.deleteMany({
             where: { id: session.id, userId: currentUser.userId },
           });
-          return;
         }
+        return;
       }
 
       if (currentUser) {
@@ -193,6 +199,16 @@ export class AuthService {
     });
 
     return { loggedOut: true };
+  }
+
+  private revokeAllUserSessions(userId: string, now: Date) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      await tx.loginSession.deleteMany({ where: { userId } });
+    });
   }
 
   private async issueSessionTokens(

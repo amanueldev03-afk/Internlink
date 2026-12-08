@@ -29,12 +29,23 @@ ADD COLUMN "departmentId" TEXT,
 ADD COLUMN "employeeId" TEXT,
 ADD COLUMN "status" "VerificationStatus" NOT NULL DEFAULT 'PENDING';
 
--- AlterTable: StudentProfile
+-- AlterTable: StudentProfile (backfill existing rows safely before setting NOT NULL)
 ALTER TABLE "StudentProfile"
-ADD COLUMN "academicYear" INTEGER NOT NULL,
+ADD COLUMN "academicYear" INTEGER,
 ADD COLUMN "departmentId" TEXT,
-ADD COLUMN "gender" "Gender" NOT NULL,
-ADD COLUMN "studentIdNumber" TEXT NOT NULL;
+ADD COLUMN "gender" "Gender",
+ADD COLUMN "studentIdNumber" TEXT;
+
+UPDATE "StudentProfile" sp
+SET
+  "academicYear" = COALESCE(sp."academicYear", sp."yearOfStudy", 1),
+  "gender" = COALESCE(sp."gender", 'MALE'::"Gender"),
+  "studentIdNumber" = COALESCE(sp."studentIdNumber", 'LEGACY-STU-' || sp."id");
+
+ALTER TABLE "StudentProfile"
+ALTER COLUMN "academicYear" SET NOT NULL,
+ALTER COLUMN "gender" SET NOT NULL,
+ALTER COLUMN "studentIdNumber" SET NOT NULL;
 
 -- AlterTable: User (backfill NULL phone values before setting NOT NULL)
 UPDATE "User"

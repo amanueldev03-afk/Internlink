@@ -42,10 +42,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: { sub?: string; sid?: string }): Promise<AuthenticatedUser> {
-    if (!payload.sub) throw new UnauthorizedException();
+    if (!payload.sub || !payload.sid) throw new UnauthorizedException();
     // Resolve by immutable user id without trusting identity data in the token.
-    const found = await this.users.findAuthContextById(payload.sub);
-    if (!found || !found.isActive || found.status !== 'ACTIVE') {
+    const found = await this.users.findAuthContextById(payload.sub, payload.sid);
+    if (
+      !found ||
+      !found.isActive ||
+      found.status !== 'ACTIVE' ||
+      !found.loginSessions ||
+      found.loginSessions.length === 0
+    ) {
       throw new UnauthorizedException();
     }
 

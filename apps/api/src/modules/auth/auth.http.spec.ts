@@ -74,8 +74,12 @@ describe('Auth & Swagger Bearer Integration (HTTP)', () => {
         return null;
       }),
       findUnique: jest.fn(async ({ where }: { where: { id: string } }) => {
-        if (where.id === studentUser.id) return studentUser;
-        if (where.id === adminUser.id) return adminUser;
+        if (where.id === studentUser.id) {
+          return { ...studentUser, loginSessions: [{ id: 'sid-1' }] };
+        }
+        if (where.id === adminUser.id) {
+          return { ...adminUser, loginSessions: [{ id: 'sid-1' }] };
+        }
         return null;
       }),
     },

@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Gender } from '@prisma/client';
 import * as argon2 from 'argon2';
+import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { createHash } from 'node:crypto';
 import type { PrismaService } from '../../database/prisma.service';
@@ -174,6 +175,32 @@ describe('AuthService', () => {
     expect(errors.some((error) => error.property === 'gender')).toBe(true);
     expect(errors.some((error) => error.property === 'academicYear')).toBe(true);
     expect(errors.some((error) => error.property === 'phone')).toBe(true);
+
+    const digitlessPhoneDto = plainToInstance(RegisterDto, {
+      firstName: 'Ada',
+      lastName: 'Student',
+      email: 'ada@student.edu',
+      password: 'StrongPassword123!',
+      phone: '  ---+++---  ',
+      studentIdNumber: 'UGR/1234/15',
+      gender: Gender.FEMALE,
+      academicYear: 2,
+    });
+    const phoneErrors = await validate(digitlessPhoneDto);
+    expect(phoneErrors.some((error) => error.property === 'phone')).toBe(true);
+
+    const paddedPhoneDto = plainToInstance(RegisterDto, {
+      firstName: 'Ada',
+      lastName: 'Student',
+      email: 'ada@student.edu',
+      password: 'StrongPassword123!',
+      phone: '  +251911223344  ',
+      studentIdNumber: 'UGR/1234/15',
+      gender: Gender.FEMALE,
+      academicYear: 2,
+    });
+    await expect(validate(paddedPhoneDto)).resolves.toHaveLength(0);
+    expect(paddedPhoneDto.phone).toBe('+251911223344');
   });
 
   it('accepts login passwords longer than the registration limit', async () => {
@@ -379,6 +406,69 @@ describe('AuthService', () => {
     expect(tx.loginSession.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1' } });
   });
 
+  it('revokes all user sessions and commits before throwing on concurrent refresh race', async () => {
+    const raceToken = 'race-refresh-token';
+    prisma.refreshToken.findFirst.mockResolvedValueOnce({
+      id: 'rt-race',
+      userId: 'u1',
+      tokenHash: createHash('sha256').update(raceToken).digest('hex'),
+      expiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+      user: {
+        id: 'u1',
+        email: 'a@example.com',
+        isActive: true,
+        status: 'ACTIVE',
+        roles: [],
+      },
+    });
+    tx.refreshToken.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+
+    await expect(service.refresh(raceToken, '127.0.0.1')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(tx.refreshToken.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u1', revokedAt: null },
+      }),
+    );
+    expect(tx.loginSession.deleteMany).toHaveBeenLastCalledWith({ where: { userId: 'u1' } });
+  });
+
+  it('keeps access token signing inside the refresh transaction so failures roll back', async () => {
+    const validToken = 'valid-refresh-token';
+    prisma.refreshToken.findFirst.mockResolvedValueOnce({
+      id: 'rt-valid',
+      userId: 'u1',
+      tokenHash: createHash('sha256').update(validToken).digest('hex'),
+      expiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+      user: {
+        id: 'u1',
+        email: 'a@example.com',
+        isActive: true,
+        status: 'ACTIVE',
+        roles: [],
+      },
+    });
+    const signingError = new Error('jwt signing failed');
+    jwt.signAsync.mockRejectedValueOnce(signingError);
+
+    let threwInsideTx = false;
+    prisma.$transaction.mockImplementationOnce(async (callback: (transaction: typeof tx) => unknown) => {
+      try {
+        return await callback(tx);
+      } catch (err) {
+        threwInsideTx = true;
+        throw err;
+      }
+    });
+
+    await expect(service.refresh(validToken, '127.0.0.1')).rejects.toBe(signingError);
+    expect(threwInsideTx).toBe(true);
+  });
+
   it('revokes refresh token and deletes session on logout', async () => {
     const rawToken = 'active-refresh-token';
     const expectedHash = createHash('sha256').update(rawToken).digest('hex');
@@ -411,6 +501,27 @@ describe('AuthService', () => {
     expect(tx.loginSession.deleteMany).toHaveBeenCalledWith({
       where: { id: 'session-1', userId: 'u1' },
     });
+  });
+
+  it('does not revoke other sessions when explicit sessionId has no matching LoginSession row', async () => {
+    tx.loginSession.findFirst.mockResolvedValueOnce(null);
+    const authUser = { userId: 'u1', sessionId: 'already-deleted-sid' } as AuthenticatedUser;
+
+    await expect(service.logout(undefined, authUser)).resolves.toEqual({ loggedOut: true });
+    expect(tx.refreshToken.updateMany).not.toHaveBeenCalled();
+    expect(tx.loginSession.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('revokes all sessions on logout only when currentUser has no sessionId', async () => {
+    const authUser = { userId: 'u1' } as AuthenticatedUser;
+
+    await expect(service.logout(undefined, authUser)).resolves.toEqual({ loggedOut: true });
+    expect(tx.refreshToken.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u1', revokedAt: null },
+      }),
+    );
+    expect(tx.loginSession.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1' } });
   });
 
   it('validates JWT signatures and expiration', async () => {

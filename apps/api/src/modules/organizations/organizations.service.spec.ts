@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { VerificationStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
+import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { PrismaService } from '../../database/prisma.service';
 import type { AuthenticatedUser } from '../auth/strategies/jwt.strategy';
@@ -16,9 +17,19 @@ describe('OrganizationsService', () => {
     role: { upsert: jest.fn() },
     user: { create: jest.fn() },
     organization: { create: jest.fn() },
-    organizationMember: { create: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
+    organizationMember: {
+      create: jest.fn(),
+      updateMany: jest.fn(),
+      update: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
+    },
     companyProfile: { create: jest.fn() },
-    companyVerification: { create: jest.fn(), update: jest.fn() },
+    companyVerification: {
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
+    },
     auditLog: { create: jest.fn() },
   };
 
@@ -243,17 +254,33 @@ describe('OrganizationsService', () => {
     });
     await expect(validate(officerDto)).resolves.toHaveLength(0);
 
-    const companyDto = Object.assign(new RegisterCompanyDto(), {
+    const companyDto = plainToInstance(RegisterCompanyDto, {
       firstName: 'Sara',
       lastName: 'Tesfaye',
       email: 'hr@acme.io',
       password: 'StrongPassword123!',
+      phone: '-------',
+      companyPhone: '+++++++',
     });
     const companyErrors = await validate(companyDto);
+    expect(companyErrors.some((e) => e.property === 'phone')).toBe(true);
+    expect(companyErrors.some((e) => e.property === 'companyPhone')).toBe(true);
     expect(companyErrors.some((e) => e.property === 'registrationNumber')).toBe(true);
     expect(companyErrors.some((e) => e.property === 'companyEmail')).toBe(true);
-    expect(companyErrors.some((e) => e.property === 'companyPhone')).toBe(true);
     expect(companyErrors.some((e) => e.property === 'address')).toBe(true);
+
+    const staffDigitlessPhone = plainToInstance(RegisterStaffDto, {
+      firstName: 'Dawit',
+      lastName: 'Mekonnen',
+      email: 'officer@aau.edu',
+      password: 'StrongPassword123!',
+      phone: '   ---   ',
+      role: 'INTERNSHIP_OFFICER',
+      employeeId: 'EMP-2026-043',
+      organizationId: 'org-univ-1',
+    });
+    const staffPhoneErrors = await validate(staffDigitlessPhone);
+    expect(staffPhoneErrors.some((e) => e.property === 'phone')).toBe(true);
   });
 
   it('lists pending company and university staff verifications', async () => {
@@ -275,7 +302,8 @@ describe('OrganizationsService', () => {
         user: { memberships: [{ id: 'mem-hr', organizationId: 'org-1' }] },
       },
     });
-    tx.companyVerification.update.mockResolvedValueOnce({
+    tx.companyVerification.updateMany.mockResolvedValueOnce({ count: 1 });
+    tx.companyVerification.findUniqueOrThrow.mockResolvedValueOnce({
       id: 'ver-1',
       status: VerificationStatus.VERIFIED,
     });
@@ -288,8 +316,8 @@ describe('OrganizationsService', () => {
     );
 
     expect(result.status).toBe(VerificationStatus.VERIFIED);
-    expect(tx.companyVerification.update).toHaveBeenCalledWith({
-      where: { id: 'ver-1' },
+    expect(tx.companyVerification.updateMany).toHaveBeenCalledWith({
+      where: { id: 'ver-1', status: VerificationStatus.PENDING },
       data: {
         status: VerificationStatus.VERIFIED,
         notes: 'Verified trade license',
@@ -322,7 +350,8 @@ describe('OrganizationsService', () => {
       status: VerificationStatus.PENDING,
       organization: { id: 'org-univ-1', name: 'AAU', type: 'UNIVERSITY' },
     });
-    tx.organizationMember.update.mockResolvedValueOnce({
+    tx.organizationMember.updateMany.mockResolvedValueOnce({ count: 1 });
+    tx.organizationMember.findUniqueOrThrow.mockResolvedValueOnce({
       id: 'mem-1',
       status: VerificationStatus.VERIFIED,
     });
@@ -335,6 +364,10 @@ describe('OrganizationsService', () => {
     );
 
     expect(result.status).toBe(VerificationStatus.VERIFIED);
+    expect(tx.organizationMember.updateMany).toHaveBeenCalledWith({
+      where: { id: 'mem-1', status: VerificationStatus.PENDING },
+      data: { status: VerificationStatus.VERIFIED },
+    });
     expect(tx.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -356,7 +389,8 @@ describe('OrganizationsService', () => {
         user: { memberships: [{ id: 'mem-hr', organizationId: 'org-1' }] },
       },
     });
-    tx.companyVerification.update.mockResolvedValueOnce({
+    tx.companyVerification.updateMany.mockResolvedValueOnce({ count: 1 });
+    tx.companyVerification.findUniqueOrThrow.mockResolvedValueOnce({
       id: 'ver-1',
       status: VerificationStatus.REJECTED,
       notes: 'Missing registration certificate',
@@ -370,8 +404,8 @@ describe('OrganizationsService', () => {
     );
 
     expect(result.status).toBe(VerificationStatus.REJECTED);
-    expect(tx.companyVerification.update).toHaveBeenCalledWith({
-      where: { id: 'ver-1' },
+    expect(tx.companyVerification.updateMany).toHaveBeenCalledWith({
+      where: { id: 'ver-1', status: VerificationStatus.PENDING },
       data: {
         status: VerificationStatus.REJECTED,
         notes: 'Missing registration certificate',
@@ -388,6 +422,41 @@ describe('OrganizationsService', () => {
         }),
       }),
     );
+  });
+
+  it('throws ConflictException before membership or audit updates when concurrent review wins the race', async () => {
+    prisma.companyVerification.findUnique.mockResolvedValueOnce({
+      id: 'ver-1',
+      status: VerificationStatus.PENDING,
+      companyProfile: {
+        userId: 'user-hr-1',
+        companyName: 'Acme Labs',
+        user: { memberships: [{ id: 'mem-hr', organizationId: 'org-1' }] },
+      },
+    });
+    tx.companyVerification.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    await expect(
+      service.reviewVerification('ver-1', { decision: 'APPROVED' }, adminUser, '127.0.0.1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.organizationMember.updateMany).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+
+    prisma.companyVerification.findUnique.mockResolvedValueOnce(null);
+    prisma.organizationMember.findUnique.mockResolvedValueOnce({
+      id: 'mem-1',
+      organizationId: 'org-univ-1',
+      role: 'DEPARTMENT_COORDINATOR',
+      employeeId: 'EMP-2026-042',
+      status: VerificationStatus.PENDING,
+      organization: { id: 'org-univ-1', name: 'AAU', type: 'UNIVERSITY' },
+    });
+    tx.organizationMember.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    await expect(
+      service.reviewVerification('mem-1', { decision: 'APPROVED' }, adminUser, '127.0.0.1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 
   it('rejects review when rejectionReason is missing, verification is missing, or already reviewed', async () => {

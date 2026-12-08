@@ -7,6 +7,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { IsFormattedPhone } from '../../../common/decorators/phone.decorator';
 
 export class RegisterCompanyDto {
   @ApiProperty({ example: 'Sara' })
@@ -35,10 +36,7 @@ export class RegisterCompanyDto {
   password!: string;
 
   @ApiProperty({ example: '+251911223344' })
-  @IsString()
-  @MinLength(7)
-  @MaxLength(30)
-  @Matches(/^[+\d\s().-]+$/, { message: 'phone must be a valid phone number' })
+  @IsFormattedPhone('phone')
   phone!: string;
 
   @ApiProperty({ example: 'Acme Software PLC' })
@@ -54,10 +52,7 @@ export class RegisterCompanyDto {
   companyEmail!: string;
 
   @ApiProperty({ example: '+251115551234' })
-  @IsString()
-  @MinLength(7)
-  @MaxLength(30)
-  @Matches(/^[+\d\s().-]+$/, { message: 'companyPhone must be a valid phone number' })
+  @IsFormattedPhone('companyPhone')
   companyPhone!: string;
 
   @ApiProperty({ example: 'TIN-0098765432' })

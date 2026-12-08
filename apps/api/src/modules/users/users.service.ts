@@ -21,7 +21,7 @@ export class UsersService {
     });
   }
 
-  findAuthContextById(id: string) {
+  findAuthContextById(id: string, sessionId?: string) {
     return this.prisma.user.findUnique({
       where: { id },
       include: {
@@ -50,6 +50,18 @@ export class UsersService {
             },
           },
         },
+        ...(sessionId
+          ? {
+              loginSessions: {
+                where: {
+                  id: sessionId,
+                  expiresAt: { gt: new Date() },
+                },
+                select: { id: true },
+                take: 1,
+              },
+            }
+          : {}),
       },
     });
   }
@@ -132,7 +144,7 @@ export class UsersService {
       if (isPrismaUniqueConstraint(error, 'User', 'email')) {
         return null;
       }
-      if (isPrismaUniqueConstraint(error, 'StudentProfile', 'studentIdNumber')) {
+      if (isPrismaUniqueConstraint(error, 'User', 'studentIdNumber')) {
         throw new ConflictException('Student ID number already exists');
       }
       if (!isPrismaUniqueConstraint(error, 'Role', 'name')) throw error;
@@ -142,7 +154,7 @@ export class UsersService {
       return await this.createStudent(data);
     } catch (error) {
       if (isPrismaUniqueConstraint(error, 'User', 'email')) return null;
-      if (isPrismaUniqueConstraint(error, 'StudentProfile', 'studentIdNumber')) {
+      if (isPrismaUniqueConstraint(error, 'User', 'studentIdNumber')) {
         throw new ConflictException('Student ID number already exists');
       }
       throw error;
