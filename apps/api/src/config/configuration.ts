@@ -2,7 +2,8 @@ export default () => ({
   port: Number(process.env.PORT ?? 3001),
   jwt: {
     secret: process.env.JWT_SECRET,
-    expiresIn: process.env.JWT_EXPIRES_IN ?? '1d',
+    expiresIn: process.env.JWT_ACCESS_EXPIRES_IN ?? process.env.JWT_EXPIRES_IN ?? '15m',
+    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN ?? '7d',
   },
   redis: {
     url: process.env.REDIS_URL ?? 'redis://:internlink@localhost:6379',

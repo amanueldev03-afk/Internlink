@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { Prisma, User } from '@prisma/client';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { Gender, StudentProfile, User } from '@prisma/client';
+import { isPrismaUniqueConstraint } from '../../common/utils/prisma-errors.util';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
@@ -20,14 +21,54 @@ export class UsersService {
     });
   }
 
-  toSafeUser(user: User & { roles?: { role: { name: string } }[] }) {
+  findAuthContextById(id: string) {
+    return this.prisma.user.findUnique({
+      where: { id },
+      include: {
+        roles: {
+          include: {
+            role: {
+              include: {
+                permissions: {
+                  include: { permission: true },
+                },
+              },
+            },
+          },
+        },
+        memberships: {
+          include: {
+            organization: {
+              select: { id: true, type: true, name: true, slug: true },
+            },
+          },
+        },
+        companyProfile: {
+          include: {
+            verification: {
+              select: { id: true, status: true },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  toSafeUser(
+    user: User & {
+      roles?: { role: { name: string } }[];
+      studentProfile?: StudentProfile | null;
+    },
+  ) {
     return {
       id: user.id,
       email: user.email,
+      phone: user.phone,
       firstName: user.firstName,
       lastName: user.lastName,
       status: user.status,
       roles: user.roles?.map(({ role }) => role.name) ?? [],
+      ...(user.studentProfile ? { studentProfile: user.studentProfile } : {}),
       createdAt: user.createdAt,
     };
   }
@@ -37,8 +78,22 @@ export class UsersService {
     passwordHash: string;
     firstName: string;
     lastName: string;
-    phone?: string;
+    phone: string;
+    studentIdNumber: string;
+    gender: Gender;
+    academicYear: number;
+    departmentId?: string;
   }) {
+    if (data.departmentId) {
+      const department = await this.prisma.department.findUnique({
+        where: { id: data.departmentId },
+        select: { id: true },
+      });
+      if (!department) {
+        throw new BadRequestException('Department not found');
+      }
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const studentRole = await tx.role.upsert({
         where: { name: 'STUDENT' },
@@ -47,10 +102,25 @@ export class UsersService {
       });
       return tx.user.create({
         data: {
-          ...data,
+          email: data.email,
+          passwordHash: data.passwordHash,
+          firstName: data.firstName,
+          lastName: data.lastName,
+          phone: data.phone,
           roles: { create: { roleId: studentRole.id } },
+          studentProfile: {
+            create: {
+              studentIdNumber: data.studentIdNumber,
+              gender: data.gender,
+              academicYear: data.academicYear,
+              ...(data.departmentId ? { departmentId: data.departmentId } : {}),
+            },
+          },
         },
-        include: { roles: { include: { role: true } } },
+        include: {
+          roles: { include: { role: true } },
+          studentProfile: true,
+        },
       });
     });
   }
@@ -59,30 +129,23 @@ export class UsersService {
     try {
       return await this.createStudent(data);
     } catch (error) {
-      if (this.isUniqueConstraint(error, 'User', 'email')) {
+      if (isPrismaUniqueConstraint(error, 'User', 'email')) {
         return null;
       }
-      if (!this.isUniqueConstraint(error, 'Role', 'name')) throw error;
+      if (isPrismaUniqueConstraint(error, 'StudentProfile', 'studentIdNumber')) {
+        throw new ConflictException('Student ID number already exists');
+      }
+      if (!isPrismaUniqueConstraint(error, 'Role', 'name')) throw error;
     }
 
     try {
       return await this.createStudent(data);
     } catch (error) {
-      if (this.isUniqueConstraint(error, 'User', 'email')) return null;
+      if (isPrismaUniqueConstraint(error, 'User', 'email')) return null;
+      if (isPrismaUniqueConstraint(error, 'StudentProfile', 'studentIdNumber')) {
+        throw new ConflictException('Student ID number already exists');
+      }
       throw error;
     }
-  }
-
-  private isUniqueConstraint(error: unknown, model: string, field: string) {
-    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
-      return false;
-    }
-
-    const { modelName, target } = error.meta ?? {};
-    if (modelName !== undefined && modelName !== model) return false;
-
-    return Array.isArray(target)
-      ? target.length === 1 && target[0] === field
-      : target === field || target === `${model}_${field}_key`;
   }
 }

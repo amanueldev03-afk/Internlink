@@ -168,6 +168,7 @@ async function main() {
     const created = await prisma.user.create({
       data: {
         email: adminEmail,
+        phone: process.env.SEED_ADMIN_PHONE ?? '+251900000000',
         passwordHash,
         firstName: 'System',
         lastName: 'Admin',
