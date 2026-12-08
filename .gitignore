@@ -2,7 +2,7 @@
 node_modules/
 **/node_modules/
 .pnpm-store/
-coverage
+coverage/
 *.log*
 .env
 .env.*

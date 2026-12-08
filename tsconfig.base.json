@@ -16,13 +16,11 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "types": ["node"],
-    "baseUrl": ".",
-    "ignoreDeprecations": "6.0",
     "paths": {
-      "@internlink/*": ["packages/*/src/index.ts"],
-      "@internlink/contracts": ["packages/contracts/src/index.ts"],
-      "@internlink/utils": ["packages/utils/src/index.ts"],
-      "@internlink/database": ["packages/database/src/index.ts"]
+      "@internlink/*": ["./packages/*/src/index.ts"],
+      "@internlink/contracts": ["./packages/contracts/src/index.ts"],
+      "@internlink/utils": ["./packages/utils/src/index.ts"],
+      "@internlink/database": ["./packages/database/src/index.ts"]
     }
   }
 }

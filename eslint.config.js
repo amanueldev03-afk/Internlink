@@ -9,6 +9,7 @@ module.exports = [
       '**/node_modules/**',
       '**/.venv/**',
       '**/*.config.js',
+      '**/jest-esm-transformer.cjs',
       '**/vite.config.js',
       '**/vite.config.d.ts',
     ],
@@ -21,7 +22,7 @@ module.exports = [
       parserOptions: {
         ecmaVersion: 'latest',
         sourceType: 'module',
-        project: ['./tsconfig.json', './tsconfig.node.json', './tsconfig.build.json'],
+        projectService: true,
       },
       globals: {
         process: 'readonly',
