@@ -1,14 +1,19 @@
-// This is the initial foundation schema for InternLink.
-// Business models will be expanded after relationship validation.
+// InternLink database schema (foundation + core 10-actor business domains).
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [citext]
 }
+
+// ============================================================================
+// FOUNDATION ENUMS & MODELS (PRESERVED)
+// ============================================================================
 
 enum RoleName {
   SYSTEM_ADMIN
@@ -36,6 +41,12 @@ enum PermissionName {
   MANAGE_DORMITORY
   MANAGE_COMMUNICATION
   MANAGE_SETTINGS
+  MANAGE_PROGRAMS
+  MANAGE_TEAMS
+  MANAGE_DOCUMENTS
+  VERIFY_DOCUMENTS
+  MANAGE_MEAL_CARDS
+  VIEW_AUDIT_LOGS
 }
 
 enum VerificationStatus {
@@ -45,16 +56,16 @@ enum VerificationStatus {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  phone         String?
-  passwordHash  String
-  firstName     String
-  lastName      String
-  status        String    @default("ACTIVE")
-  isActive      Boolean   @default(true)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id           String   @id @default(cuid())
+  email        String   @unique @db.Citext
+  phone        String?
+  passwordHash String
+  firstName    String
+  lastName     String
+  status       String   @default("ACTIVE")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   roles          UserRole[]
   memberships    OrganizationMember[]
@@ -62,25 +73,57 @@ model User {
   loginSessions  LoginSession[]
   studentProfile StudentProfile?
   companyProfile CompanyProfile?
+
+  // Core business domain reverse relations
+  createdPrograms           InternshipProgram[]   @relation("ProgramCreatedBy")
+  applications              Application[]         @relation("ApplicationStudent")
+  reviewedApplications      Application[]         @relation("ApplicationReviewer")
+  sentInvitations           Invitation[]          @relation("InvitationSender")
+  receivedInvitations       Invitation[]          @relation("InvitationStudent")
+  teamMemberships           TeamMember[]          @relation("TeamMemberStudent")
+  studentAdvisorAssignments AdvisorAssignment[]   @relation("AdvisorAssignmentStudent")
+  advisedAssignments        AdvisorAssignment[]   @relation("AdvisorAssignmentAdvisor")
+  assignedAdvisors          AdvisorAssignment[]   @relation("AdvisorAssignmentAssigner")
+  organizedMeetings         Meeting[]             @relation("MeetingOrganizer")
+  submissions               Submission[]          @relation("SubmissionStudent")
+  studentEvaluations        Evaluation[]          @relation("EvaluationStudent")
+  givenEvaluations          Evaluation[]          @relation("EvaluationEvaluator")
+  studentPresentations      Presentation[]        @relation("PresentationStudent")
+  evaluatedPresentations    Presentation[]        @relation("PresentationEvaluator")
+  finalResults              FinalResult[]         @relation("FinalResultStudent")
+  approvedFinalResults      FinalResult[]         @relation("FinalResultApprover")
+  issuedDocuments           OfficialDocument[]    @relation("DocumentIssuer")
+  studentDocuments          OfficialDocument[]    @relation("DocumentStudent")
+  roomAllocations           RoomAllocation[]      @relation("RoomAllocationStudent")
+  allocatedRooms            RoomAllocation[]      @relation("RoomAllocationAllocator")
+  mealCards                 MealCard[]            @relation("MealCardStudent")
+  issuedMealCards           MealCard[]            @relation("MealCardIssuer")
+  authorizedBudgets         BudgetAuthorization[] @relation("BudgetAuthorizer")
+  payments                  PaymentRecord[]       @relation("PaymentStudent")
+  verifiedPayments          PaymentRecord[]       @relation("PaymentVerifier")
+  conversationMemberships   ConversationMember[]  @relation("ConversationMemberUser")
+  sentMessages              Message[]             @relation("MessageSender")
+  notifications             Notification[]        @relation("NotificationUser")
+  auditLogs                 AuditLog[]            @relation("AuditLogActor")
 }
 
 model Role {
-  id          String      @id @default(cuid())
-  name        RoleName    @unique
+  id          String   @id @default(cuid())
+  name        RoleName @unique
   description String?
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  userRoles    UserRole[]
-  permissions  RolePermission[]
+  userRoles   UserRole[]
+  permissions RolePermission[]
 }
 
 model Permission {
-  id          String          @id @default(cuid())
-  name        PermissionName  @unique
+  id          String         @id @default(cuid())
+  name        PermissionName @unique
   description String?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
 
   rolePermissions RolePermission[]
 }
@@ -118,8 +161,29 @@ model Organization {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  members OrganizationMember[]
+  members     OrganizationMember[]
   departments Department[]
+
+  // Core business domain reverse relations
+  internshipPrograms   InternshipProgram[]
+  applications         Application[]
+  invitations          Invitation[]
+  teams                Team[]
+  advisorAssignments   AdvisorAssignment[]
+  meetings             Meeting[]
+  submissions          Submission[]
+  evaluations          Evaluation[]
+  presentations        Presentation[]
+  finalResults         FinalResult[]
+  officialDocuments    OfficialDocument[]
+  dormitories          Dormitory[]
+  roomAllocations      RoomAllocation[]
+  mealCards            MealCard[]
+  budgetAuthorizations BudgetAuthorization[]
+  paymentRecords       PaymentRecord[]
+  conversations        Conversation[]
+  notifications        Notification[]
+  auditLogs            AuditLog[]
 }
 
 model OrganizationMember {
@@ -137,7 +201,7 @@ model OrganizationMember {
 
 model Department {
   id             String   @id @default(cuid())
-  organizationId  String
+  organizationId String
   name           String
   code           String?
   description    String?
@@ -146,20 +210,24 @@ model Department {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
+  // Core business domain reverse relations
+  internshipPrograms InternshipProgram[]
+  presentations      Presentation[]
+
   @@unique([organizationId, name])
 }
 
 model StudentProfile {
-  id              String   @id @default(cuid())
-  userId          String   @unique
-  universityName  String?
-  studentNumber   String?
-  degreeProgram   String?
-  yearOfStudy     Int?
-  gpa             Float?
-  bio             String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  universityName String?
+  studentNumber  String?
+  degreeProgram  String?
+  yearOfStudy    Int?
+  gpa            Float?
+  bio            String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -174,31 +242,29 @@ model CompanyProfile {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   verification CompanyVerification?
 }
 
 model CompanyVerification {
-  id             String             @id @default(cuid())
-  companyProfileId String
-  status         VerificationStatus @default(PENDING)
-  notes          String?
-  verifiedAt     DateTime?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  id               String             @id @default(cuid())
+  companyProfileId String             @unique
+  status           VerificationStatus @default(PENDING)
+  notes            String?
+  verifiedAt       DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
 
   companyProfile CompanyProfile @relation(fields: [companyProfileId], references: [id], onDelete: Cascade)
-
-  @@unique([companyProfileId])
 }
 
 model RefreshToken {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   userId    String
   tokenHash String
   expiresAt DateTime
   revokedAt DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -213,4 +279,692 @@ model LoginSession {
   expiresAt DateTime
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================================
+// DOMAIN GROUP 1: INTERNSHIPS
+// ============================================================================
+
+enum ProgramType {
+  UNIVERSITY
+  COMPANY
+}
+
+enum ProgramStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  ARCHIVED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  INTERVIEWING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  REVOKED
+}
+
+model InternshipProgram {
+  id                  String        @id @default(uuid()) @db.Uuid
+  organizationId      String
+  departmentId        String?
+  createdById         String
+  title               String
+  description         String?
+  type                ProgramType
+  status              ProgramStatus @default(DRAFT)
+  quota               Int
+  applicationDeadline DateTime
+  startDate           DateTime?
+  endDate             DateTime?
+  isActive            Boolean       @default(true)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department           Department?           @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  createdBy            User                  @relation("ProgramCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  applications         Application[]
+  invitations          Invitation[]
+  teams                Team[]
+  finalResults         FinalResult[]
+  budgetAuthorizations BudgetAuthorization[]
+
+  @@index([organizationId])
+  @@index([departmentId])
+  @@index([createdById])
+  @@index([type])
+  @@index([status])
+}
+
+model Application {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String
+  programId      String            @db.Uuid
+  studentId      String
+  reviewedById   String?
+  status         ApplicationStatus @default(SUBMITTED)
+  coverLetter    String?
+  cvFileKey      String?
+  reviewNotes    String?
+  submittedAt    DateTime          @default(now())
+  reviewedAt     DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  program      InternshipProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  student      User              @relation("ApplicationStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  reviewedBy   User?             @relation("ApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@unique([programId, studentId])
+  @@index([organizationId])
+  @@index([programId])
+  @@index([studentId])
+  @@index([reviewedById])
+  @@index([status])
+}
+
+model Invitation {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String
+  programId      String?          @db.Uuid
+  invitedById    String
+  studentId      String?
+  email          String           @db.Citext
+  role           RoleName?
+  token          String           @unique
+  status         InvitationStatus @default(PENDING)
+  expiresAt      DateTime
+  respondedAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  program      InternshipProgram? @relation(fields: [programId], references: [id], onDelete: SetNull)
+  invitedBy    User               @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: Cascade)
+  student      User?              @relation("InvitationStudent", fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([programId])
+  @@index([invitedById])
+  @@index([studentId])
+  @@index([status])
+  @@index([email])
+}
+
+// ============================================================================
+// DOMAIN GROUP 2: TEAMS & SUPERVISION
+// ============================================================================
+
+enum AdvisorType {
+  UNIVERSITY
+  COMPANY
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+model Team {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String
+  programId      String   @db.Uuid
+  name           String
+  description    String?
+  status         String   @default("ACTIVE")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  program            InternshipProgram   @relation(fields: [programId], references: [id], onDelete: Cascade)
+  members            TeamMember[]
+  advisorAssignments AdvisorAssignment[]
+  meetings           Meeting[]
+  submissions        Submission[]
+  presentations      Presentation[]
+  conversations      Conversation[]
+
+  @@index([organizationId])
+  @@index([programId])
+  @@index([status])
+}
+
+model TeamMember {
+  id        String   @id @default(uuid()) @db.Uuid
+  teamId    String   @db.Uuid
+  studentId String
+  role      String   @default("MEMBER")
+  joinedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  team    Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  student User @relation("TeamMemberStudent", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, studentId])
+  @@index([teamId])
+  @@index([studentId])
+}
+
+model AdvisorAssignment {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String
+  teamId         String?     @db.Uuid
+  studentId      String?
+  advisorId      String
+  advisorType    AdvisorType
+  assignedById   String?
+  isActive       Boolean     @default(true)
+  assignedAt     DateTime    @default(now())
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  team         Team?        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  student      User?        @relation("AdvisorAssignmentStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  advisor      User         @relation("AdvisorAssignmentAdvisor", fields: [advisorId], references: [id], onDelete: Cascade)
+  assignedBy   User?        @relation("AdvisorAssignmentAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([teamId])
+  @@index([studentId])
+  @@index([advisorId])
+  @@index([assignedById])
+  @@index([advisorType])
+}
+
+model Meeting {
+  id              String        @id @default(uuid()) @db.Uuid
+  organizationId  String
+  teamId          String        @db.Uuid
+  organizerId     String
+  title           String
+  agenda          String?
+  meetLink        String?
+  scheduledAt     DateTime
+  durationMinutes Int           @default(30)
+  status          MeetingStatus @default(SCHEDULED)
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  team         Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  organizer    User         @relation("MeetingOrganizer", fields: [organizerId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([teamId])
+  @@index([organizerId])
+  @@index([scheduledAt])
+  @@index([status])
+}
+
+// ============================================================================
+// DOMAIN GROUP 3: WORK & EVALUATION
+// ============================================================================
+
+enum SubmissionPhase {
+  DOCUMENTATION
+  IMPLEMENTATION
+}
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+  REVISION_REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum PresentationStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+model Submission {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String
+  teamId         String?          @db.Uuid
+  studentId      String
+  phase          SubmissionPhase
+  title          String
+  description    String?
+  fileKey        String
+  status         SubmissionStatus @default(SUBMITTED)
+  submittedAt    DateTime         @default(now())
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  team         Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  student      User         @relation("SubmissionStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  evaluations  Evaluation[]
+
+  @@index([organizationId])
+  @@index([teamId])
+  @@index([studentId])
+  @@index([phase])
+  @@index([status])
+}
+
+model Evaluation {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String
+  submissionId   String?   @db.Uuid
+  studentId      String
+  evaluatorId    String
+  evaluatorRole  RoleName
+  score          Decimal   @db.Decimal(5, 2)
+  maxScore       Decimal   @default(100) @db.Decimal(5, 2)
+  feedback       String?
+  isPublished    Boolean   @default(false)
+  publishedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  submission   Submission?  @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+  student      User         @relation("EvaluationStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  evaluator    User         @relation("EvaluationEvaluator", fields: [evaluatorId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([submissionId])
+  @@index([studentId])
+  @@index([evaluatorId])
+  @@index([evaluatorRole])
+}
+
+model Presentation {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String
+  departmentId   String?
+  teamId         String?            @db.Uuid
+  studentId      String
+  evaluatorId    String?
+  title          String?
+  location       String?
+  scheduledAt    DateTime
+  score          Decimal?           @db.Decimal(5, 2)
+  feedback       String?
+  status         PresentationStatus @default(SCHEDULED)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  team         Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  student      User         @relation("PresentationStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  evaluator    User?        @relation("PresentationEvaluator", fields: [evaluatorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([departmentId])
+  @@index([teamId])
+  @@index([studentId])
+  @@index([evaluatorId])
+  @@index([scheduledAt])
+  @@index([status])
+}
+
+model FinalResult {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String
+  programId      String?   @db.Uuid
+  studentId      String
+  approvedById   String?
+  finalGrade     String
+  numericScore   Decimal?  @db.Decimal(5, 2)
+  remarks        String?
+  isPublished    Boolean   @default(false)
+  publishedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  program      InternshipProgram? @relation(fields: [programId], references: [id], onDelete: SetNull)
+  student      User               @relation("FinalResultStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  approvedBy   User?              @relation("FinalResultApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@unique([programId, studentId])
+  @@index([organizationId])
+  @@index([programId])
+  @@index([studentId])
+  @@index([approvedById])
+  @@index([isPublished])
+}
+
+// ============================================================================
+// DOMAIN GROUP 4: OFFICIAL DOCUMENTS
+// ============================================================================
+
+enum OfficialDocumentType {
+  ACCEPTANCE
+  CLEARANCE
+  DORMITORY
+  FOOD
+  FINANCIAL
+  SCORE_SHEET
+  PAYMENT_CONFIRMATION
+}
+
+enum DocumentStatus {
+  DRAFT
+  ISSUED
+  VERIFIED
+  REVOKED
+  EXPIRED
+}
+
+model OfficialDocument {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String
+  type           OfficialDocumentType
+  documentCode   String               @unique
+  qrToken        String               @unique
+  fileKey        String
+  issuedById     String
+  studentId      String
+  validFrom      DateTime?
+  validUntil     DateTime?
+  status         DocumentStatus       @default(ISSUED)
+  metadata       Json?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  issuedBy     User         @relation("DocumentIssuer", fields: [issuedById], references: [id], onDelete: Restrict)
+  student      User         @relation("DocumentStudent", fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([issuedById])
+  @@index([studentId])
+  @@index([type])
+  @@index([status])
+}
+
+// ============================================================================
+// DOMAIN GROUP 5: CAMPUS SERVICES
+// ============================================================================
+
+enum AllocationStatus {
+  ACTIVE
+  CHECKED_OUT
+  CANCELLED
+}
+
+enum MealCardStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+  REVOKED
+}
+
+enum BudgetStatus {
+  DRAFT
+  APPROVED
+  DISBURSED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model Dormitory {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String
+  name           String
+  code           String?
+  address        String?
+  gender         String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rooms        Room[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model Room {
+  id          String   @id @default(uuid()) @db.Uuid
+  dormitoryId String   @db.Uuid
+  roomNumber  String
+  floor       Int?
+  capacity    Int
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dormitory   Dormitory        @relation(fields: [dormitoryId], references: [id], onDelete: Cascade)
+  allocations RoomAllocation[]
+
+  @@unique([dormitoryId, roomNumber])
+  @@index([dormitoryId])
+}
+
+model RoomAllocation {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String
+  roomId         String           @db.Uuid
+  studentId      String
+  allocatedById  String
+  checkInAt      DateTime?
+  checkOutAt     DateTime?
+  keyIssued      Boolean          @default(false)
+  keyReturned    Boolean          @default(false)
+  status         AllocationStatus @default(ACTIVE)
+  notes          String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  room         Room         @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  student      User         @relation("RoomAllocationStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  allocatedBy  User         @relation("RoomAllocationAllocator", fields: [allocatedById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([roomId])
+  @@index([studentId])
+  @@index([allocatedById])
+  @@index([status])
+}
+
+model MealCard {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String
+  studentId      String
+  issuedById     String?
+  cardNumber     String?        @unique
+  validFrom      DateTime
+  validUntil     DateTime
+  status         MealCardStatus @default(PENDING)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      User         @relation("MealCardStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  issuedBy     User?        @relation("MealCardIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([studentId])
+  @@index([issuedById])
+  @@index([status])
+}
+
+model BudgetAuthorization {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String
+  programId      String?      @db.Uuid
+  authorizedById String
+  title          String
+  fiscalPeriod   String?
+  amount         Decimal      @db.Decimal(12, 2)
+  currency       String       @default("ETB")
+  status         BudgetStatus @default(DRAFT)
+  notes          String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  program      InternshipProgram? @relation(fields: [programId], references: [id], onDelete: SetNull)
+  authorizedBy User               @relation("BudgetAuthorizer", fields: [authorizedById], references: [id], onDelete: Restrict)
+  payments     PaymentRecord[]
+
+  @@index([organizationId])
+  @@index([programId])
+  @@index([authorizedById])
+  @@index([status])
+}
+
+model PaymentRecord {
+  id                    String        @id @default(uuid()) @db.Uuid
+  organizationId        String
+  budgetAuthorizationId String?       @db.Uuid
+  studentId             String
+  verifiedById          String?
+  amount                Decimal       @db.Decimal(12, 2)
+  currency              String        @default("ETB")
+  bankReference         String?
+  evidenceFileKey       String?
+  status                PaymentStatus @default(PENDING)
+  verifiedAt            DateTime?
+  notes                 String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  budgetAuthorization BudgetAuthorization? @relation(fields: [budgetAuthorizationId], references: [id], onDelete: SetNull)
+  student             User                 @relation("PaymentStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  verifiedBy          User?                @relation("PaymentVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([budgetAuthorizationId])
+  @@index([studentId])
+  @@index([verifiedById])
+  @@index([status])
+}
+
+// ============================================================================
+// DOMAIN GROUP 6: COMMUNICATION & AUDIT
+// ============================================================================
+
+enum ConversationType {
+  DIRECT
+  TEAM
+  SUPPORT
+  BROADCAST
+}
+
+model Conversation {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String
+  teamId         String?          @db.Uuid
+  title          String?
+  type           ConversationType @default(DIRECT)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  team         Team?                @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  members      ConversationMember[]
+  messages     Message[]
+
+  @@index([organizationId])
+  @@index([teamId])
+}
+
+model ConversationMember {
+  id             String    @id @default(uuid()) @db.Uuid
+  conversationId String    @db.Uuid
+  userId         String
+  joinedAt       DateTime  @default(now())
+  lastReadAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation("ConversationMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([conversationId])
+  @@index([userId])
+}
+
+model Message {
+  id             String    @id @default(uuid()) @db.Uuid
+  conversationId String    @db.Uuid
+  senderId       String
+  body           String
+  attachmentKey  String?
+  editedAt       DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([senderId])
+  @@index([createdAt])
+}
+
+model Notification {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String?
+  userId         String
+  type           String
+  title          String
+  body           String
+  data           Json?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  user         User          @relation("NotificationUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([readAt])
+}
+
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String?
+  actorId        String?
+  action         String
+  entityType     String
+  entityId       String
+  metadata       Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  actor        User?         @relation("AuditLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
 }

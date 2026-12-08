@@ -14,9 +14,11 @@
   },
   "dependencies": {
     "@prisma/client": "^5.10.1",
+    "argon2": "^0.41.1",
     "prisma": "^5.10.1"
   },
   "devDependencies": {
+    "@types/node": "^22.10.2",
     "tsx": "^4.19.2",
     "typescript": "^6.0.0"
   }

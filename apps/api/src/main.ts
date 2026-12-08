@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import helmet from 'helmet';
@@ -8,7 +9,14 @@ import pino from 'pino';
 import pinoHttp from 'pino-http';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const trustedProxyCidrs = (process.env.TRUSTED_PROXY_CIDRS ?? '')
+    .split(',')
+    .map((cidr) => cidr.trim())
+    .filter(Boolean);
+  if (trustedProxyCidrs.length > 0) {
+    app.set('trust proxy', trustedProxyCidrs);
+  }
   const logger = pino({ level: process.env.LOG_LEVEL ?? 'info' });
   app.use(pinoHttp({ logger }));
   app.enableCors();

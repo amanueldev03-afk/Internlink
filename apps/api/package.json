@@ -3,17 +3,17 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "build": "nest build",
+    "build": "pnpm --filter @internlink/database db:generate && nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
-    "start": "nest start",
-    "start:dev": "nest start --watch",
-    "start:debug": "nest start --debug --watch",
+    "start": "pnpm --filter @internlink/database db:generate && nest start",
+    "start:dev": "pnpm --filter @internlink/database db:generate && nest start --watch",
+    "start:debug": "pnpm --filter @internlink/database db:generate && nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,test}/**/*.ts\" --max-warnings 0",
-    "typecheck": "tsc --noEmit",
-    "test": "jest",
-    "test:watch": "jest --watch",
-    "test:cov": "jest --coverage"
+    "typecheck": "pnpm --filter @internlink/database db:generate && tsc --noEmit",
+    "test": "pnpm --filter @internlink/database db:generate && jest",
+    "test:watch": "pnpm --filter @internlink/database db:generate && jest --watch",
+    "test:cov": "pnpm --filter @internlink/database db:generate && jest --coverage"
   },
   "dependencies": {
     "@nestjs/common": "^12.5.1",
