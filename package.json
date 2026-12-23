@@ -1,25 +1,20 @@
 {
-  "name": "internlink-monorepo",
+  "name": "internlink",
   "private": true,
   "version": "0.1.0",
   "packageManager": "pnpm@9.15.0",
   "scripts": {
-    "dev:web": "pnpm --dir apps/web dev",
-    "dev:api": "pnpm --dir apps/api start:dev",
-    "dev:worker": "pnpm --dir apps/worker dev",
-    "build:web": "pnpm --dir apps/web build",
-    "build:api": "pnpm --dir apps/api build",
-    "build:worker": "pnpm --dir apps/worker build",
-    "lint": "pnpm -r --parallel lint",
-    "format": "prettier --write .",
-    "typecheck": "pnpm -r --parallel typecheck"
-  },
-  "devDependencies": {
-    "@eslint/js": "^9.11.0",
-    "@typescript-eslint/eslint-plugin": "^8.19.0",
-    "@typescript-eslint/parser": "^8.19.0",
-    "eslint": "^9.11.0",
-    "prettier": "^3.4.2",
-    "typescript": "^6.0.0"
+    "dev:web": "pnpm --filter @internlink/web dev",
+    "dev:api": "pnpm --filter @internlink/api dev",
+    "dev:ai": "cd apps/ai-service && uvicorn app.main:app --reload --host 0.0.0.0 --port 8000",
+    "build:web": "pnpm --filter @internlink/web build",
+    "build:api": "pnpm --filter @internlink/api build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "pnpm -r --if-present lint",
+    "test:api": "pnpm --filter @internlink/api test",
+    "db:generate": "pnpm --filter @internlink/api db:generate",
+    "db:migrate": "pnpm --filter @internlink/api db:migrate",
+    "db:seed": "pnpm --filter @internlink/api db:seed"
   }
 }
+

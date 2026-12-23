@@ -1,2 +1,0 @@
-class AIServiceError(Exception):
-    pass

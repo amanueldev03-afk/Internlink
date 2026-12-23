@@ -1,9 +1,14 @@
-# Node
+# Node.js / Monorepo
 node_modules/
 **/node_modules/
 .pnpm-store/
+dist/
+build/
 coverage/
-*.log*
+*.log
+*.tsbuildinfo
+
+# Environment & Secrets
 .env
 .env.*
 !.env.example
@@ -16,43 +21,32 @@ secrets/
 *.p12
 *.pfx
 *.crt
-*.cer
-id_rsa*
-id_ed25519*
-
-# Build outputs
-apps/*/dist
-apps/*/build
-apps/*/vite.config.js
-apps/*/vite.config.d.ts
-packages/*/dist
-dist/
-build/
-*.tsbuildinfo
 
 # Python
-.venv
+.venv/
 venv/
 **/.venv/
 **/venv/
-__pycache__
-*.pyc
-*.pyo
-*.pyd
-.pytest_cache
-.mypy_cache
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 *.egg-info/
 
-# OS
+# Local AI Models / Temp Uploads
+apps/ai-service/models/*.bin
+apps/ai-service/models/*.pt
+apps/ai-service/models/*.safetensors
+tmp/
+uploads/
+
+# OS & Editors
 .DS_Store
 Thumbs.db
-
-# Prisma
-*.db
-*.sqlite
-*.sqlite3
-
-# Docker volumes
-postgres-data
-minio-data
-redis-data
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json

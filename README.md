@@ -1,89 +1,20 @@
 # InternLink
 
-InternLink is an AI-powered university internship and career development platform.
+AI-powered University Internship Management and Career Development Platform.
 
-## Monorepo structure
+## Architecture
 
-- `apps/web` – React + Vite frontend
-- `apps/api` – NestJS backend API
-- `apps/worker` – job workers and scheduled tasks
-- `services/ai-service` – FastAPI AI service
-- `packages/database` – Prisma schema and database helpers
-- `packages/contracts` – shared DTO and API contracts
-- `packages/config` – shared tooling configuration
-- `packages/utils` – shared utilities
-- `infrastructure` – Docker, Nginx, monitoring, deployment templates
-- `docs` – project documentation
+- **`apps/web`** — React, TypeScript, Vite, Refine Core, Tailwind CSS, shadcn/ui
+- **`apps/api`** — Node.js, Express, TypeScript, Drizzle ORM, Neon (Serverless PostgreSQL), Better-Auth, Cloudinary, Arcjet
+- **`apps/ai-service`** — Python, FastAPI, offline open-source NLP/ML (`pdfplumber`, `scikit-learn`, `sentence-transformers`)
 
-## Prerequisites
+## Roles (11 Actors)
 
-- Node.js 20+
-- pnpm 9+
-- Python 3.11+
-- PostgreSQL client tools (optional but recommended)
-- Docker + Docker Compose (for local container orchestration)
+`SYSTEM_ADMIN`, `DEPT_COORDINATOR`, `DEAN`, `INTERNSHIP_OFFICER`, `DORM_ADMIN`, `STUDENT_UNION`, `FINANCE_OFFICER`, `UNIV_ADVISOR`, `COMPANY_HR`, `COMPANY_ADVISOR`, `STUDENT`
 
-## Quick start
+> Note: `DEAN` approval is required only when a placement is flagged as escalated, special, or out-of-policy.
 
-1. Install dependencies:
-   pnpm install
-2. Create local environment files from the examples:
-   cp .env.example .env
-   cp apps/api/.env.example apps/api/.env
-   cp apps/web/.env.example apps/web/.env
-   cp apps/worker/.env.example apps/worker/.env
-   cp services/ai-service/.env.example services/ai-service/.env
-   Generate a unique API secret with `openssl rand -hex 32` and replace the
-   blank `JWT_SECRET` values in both `.env` and `apps/api/.env`. The secret must
-   be at least 32 characters. Compose reads the root `.env`; the local API reads
-   `apps/api/.env`.
-3. Start infrastructure:
-   docker compose up -d postgres redis minio
-4. Start API:
-   pnpm --dir apps/api start:dev
-5. Start worker:
-   pnpm --dir apps/worker dev
-6. Start web:
-   pnpm --dir apps/web dev
-7. Start AI service:
-   cd services/ai-service && python3 -m venv .venv && source .venv/bin/activate && PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu pip install -e .
-   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+## Status
 
-## Docker on a memory-limited machine
+Workspace initialized cleanly from zero. Previous NestJS/Prisma baseline is preserved on local branch `archive/nestjs-prisma-baseline`.
 
-Dockerfiles describe how to build the services; `compose.yaml` starts them. On Ubuntu, use Docker Engine with the Compose plugin. Docker Desktop is not required. The AI container is opt-in because its ML dependencies use more disk and memory.
-
-Start only the infrastructure containers:
-
-```sh
-docker compose up -d postgres redis minio
-docker compose ps
-```
-
-Then run the apps locally in separate terminals:
-
-```sh
-pnpm --dir apps/api start:dev
-pnpm --dir apps/web dev
-pnpm --dir apps/worker dev
-```
-
-To run the containerized Node services too, use `docker compose up -d postgres redis minio api web worker`. Add `--profile ai` only when you want to build and run the AI container:
-
-```sh
-docker compose --profile ai up -d ai-service
-```
-
-Inspect services with `docker compose ps` and `docker compose logs -f api`. Stop containers while keeping their data volumes with `docker compose down`; avoid `docker compose down -v` unless you intend to delete the database and object-storage data.
-
-## Database setup
-
-Run the foundational Prisma migration and seed after PostgreSQL is healthy:
-
-pnpm --dir packages/database db:migrate
-pnpm --dir packages/database db:seed
-
-## Documentation
-
-See the `docs/` directory for plan and architecture documents.
-# Internlink
