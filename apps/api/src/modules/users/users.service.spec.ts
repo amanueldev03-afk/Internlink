@@ -1,4 +1,5 @@
-import { Prisma } from '@prisma/client';
+import { ConflictException } from '@nestjs/common';
+import { Gender, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { UsersService } from './users.service';
 
@@ -8,13 +9,21 @@ describe('UsersService', () => {
     role: { upsert: jest.fn() },
     user: { create: jest.fn() },
   };
-  const prisma = { $transaction: jest.fn(), user: { findFirst: jest.fn() } };
+  const prisma = {
+    $transaction: jest.fn(),
+    user: { findFirst: jest.fn() },
+    department: { findUnique: jest.fn() },
+  };
   const service = new UsersService(prisma as unknown as PrismaService);
   const data = {
     email: 'student@example.com',
     passwordHash: 'hash',
     firstName: 'Student',
     lastName: 'User',
+    phone: '+251911223344',
+    studentIdNumber: 'UGR/1234/15',
+    gender: Gender.MALE,
+    academicYear: 4,
   };
 
   const uniqueConstraintError = (target: string | string[], modelName?: string) =>
@@ -86,5 +95,11 @@ describe('UsersService', () => {
 
     await expect(service.createStudentSafely(data)).rejects.toBe(error);
     expect(tx.role.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws ConflictException when studentIdNumber is already registered', async () => {
+    tx.user.create.mockRejectedValueOnce(uniqueConstraintError(['studentIdNumber'], 'User'));
+
+    await expect(service.createStudentSafely(data)).rejects.toBeInstanceOf(ConflictException);
   });
 });

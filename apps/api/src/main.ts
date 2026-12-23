@@ -34,11 +34,21 @@ async function bootstrap() {
     .setTitle(process.env.SWAGGER_TITLE ?? 'InternLink API')
     .setDescription(process.env.SWAGGER_DESCRIPTION ?? 'InternLink backend API')
     .setVersion(process.env.SWAGGER_VERSION ?? '1.0')
-    .addBearerAuth()
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        in: 'header',
+      },
+      'bearer',
+    )
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('docs', app, document);
+  SwaggerModule.setup('docs', app, document, {
+    swaggerOptions: { persistAuthorization: true },
+  });
 
   const port = Number(process.env.PORT ?? 3001);
   await app.listen(port);

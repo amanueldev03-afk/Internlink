@@ -55,10 +55,15 @@ enum VerificationStatus {
   REJECTED
 }
 
+enum Gender {
+  MALE
+  FEMALE
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique @db.Citext
-  phone        String?
+  phone        String
   passwordHash String
   firstName    String
   lastName     String
@@ -187,16 +192,22 @@ model Organization {
 }
 
 model OrganizationMember {
-  id             String   @id @default(cuid())
+  id             String             @id @default(cuid())
   organizationId String
   userId         String
+  departmentId   String?
   role           String?
-  joinedAt       DateTime @default(now())
+  employeeId     String?
+  status         VerificationStatus @default(PENDING)
+  joinedAt       DateTime           @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, userId])
+  @@index([departmentId])
+  @@index([status])
 }
 
 model Department {
@@ -211,6 +222,8 @@ model Department {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   // Core business domain reverse relations
+  members            OrganizationMember[]
+  studentProfiles    StudentProfile[]
   internshipPrograms InternshipProgram[]
   presentations      Presentation[]
 
@@ -218,29 +231,40 @@ model Department {
 }
 
 model StudentProfile {
-  id             String   @id @default(cuid())
-  userId         String   @unique
-  universityName String?
-  studentNumber  String?
-  degreeProgram  String?
-  yearOfStudy    Int?
-  gpa            Float?
-  bio            String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  departmentId    String?
+  studentIdNumber String   @unique
+  gender          Gender
+  academicYear    Int
+  universityName  String?
+  studentNumber   String?
+  degreeProgram   String?
+  yearOfStudy     Int?
+  gpa             Float?
+  bio             String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  @@index([departmentId])
 }
 
 model CompanyProfile {
-  id          String   @id @default(cuid())
-  userId      String   @unique
-  companyName String
-  website     String?
-  industry    String?
-  description String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  companyName        String
+  registrationNumber String   @unique
+  companyEmail       String
+  companyPhone       String
+  industry           String
+  address            String
+  website            String?
+  description        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   verification CompanyVerification?
