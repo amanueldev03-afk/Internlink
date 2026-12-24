@@ -20,6 +20,13 @@ export const documentsController = {
     res.status(201).json({ success: true, data });
   },
 
+  async generateCompletionCertificate(req: Request, res: Response): Promise<void> {
+    if (!req.user) throw ApiError.unauthorized();
+    const { applicationId } = req.validated?.params as { applicationId: string };
+    const data = await documentsService.generateCompletionCertificate(applicationId, req.user);
+    res.status(201).json({ success: true, data });
+  },
+
   async listByApplication(req: Request, res: Response): Promise<void> {
     if (!req.user) throw ApiError.unauthorized();
     const { applicationId } = req.validated?.params as { applicationId: string };

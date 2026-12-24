@@ -5,6 +5,7 @@ import { env } from '../../config/env.js';
 import type { AuthenticatedUser } from '../../middlewares/auth.middleware.js';
 import { ApiError } from '../../shared/errors/ApiError.js';
 import { generateAcceptanceLetterPdf } from '../../shared/pdf/acceptanceLetter.template.js';
+import { generateCompletionCertificatePdf } from '../../shared/pdf/completionCertificate.template.js';
 import { computeOverallClearanceStatus } from '../clearances/clearances.service.js';
 import { documentsRepository } from './documents.repository.js';
 
@@ -189,6 +190,139 @@ export const documentsService = {
         startDate: row.program.startDate,
         endDate: row.program.endDate,
       },
+    };
+  },
+
+  async generateCompletionCertificate(applicationId: string, actor: AuthenticatedUser) {
+    const context = await documentsRepository.findPlacementDetailsForLetter(applicationId);
+    if (!context) {
+      throw ApiError.notFound('Application not found');
+    }
+
+    const { application, program, organization, student, studentProfile, department } = context;
+
+    if (application.status !== 'PLACED' && application.status !== 'COMPLETED') {
+      throw ApiError.conflict(
+        `Completion certificate requires a PLACED application (current: ${application.status})`,
+        undefined,
+        'APPLICATION_NOT_PLACED',
+      );
+    }
+
+    const existing = await documentsRepository.findExistingDocument(
+      application.id,
+      'COMPLETION_CERTIFICATE',
+    );
+    if (existing) {
+      throw ApiError.conflict(
+        'An official completion certificate has already been issued for this application',
+        { documentCode: existing.documentCode, verificationCode: existing.verificationCode },
+        'DOCUMENT_ALREADY_ISSUED',
+      );
+    }
+
+    const { finalResult, project } = await documentsRepository.findFinalResultAndProject(
+      application.id,
+    );
+
+    if (!finalResult) {
+      throw ApiError.conflict(
+        'Both company and academic evaluations must be submitted before issuing a completion certificate',
+        undefined,
+        'FINAL_RESULT_REQUIRED',
+      );
+    }
+
+    if (!finalResult.passStatus) {
+      throw ApiError.conflict(
+        `Completion certificate cannot be issued because the student did not pass (grade: ${finalResult.letterGrade}, total: ${finalResult.weightedTotal})`,
+        {
+          weightedTotal: finalResult.weightedTotal,
+          letterGrade: finalResult.letterGrade,
+          passStatus: 'FAILED',
+        },
+        'INTERNSHIP_NOT_PASSED',
+      );
+    }
+
+    const university = actor.organizationId
+      ? await documentsRepository.findUniversityById(actor.organizationId)
+      : null;
+
+    const universityName = university?.name ?? 'InternLink University';
+    const documentCode = generateDocumentCode('CRT');
+    const verificationCode = generateVerificationCode();
+    const completionDate = new Date();
+    const verifyPath = `/api/v1/documents/verify/${verificationCode}`;
+    const verifyUrl = `${env.BETTER_AUTH_URL.replace(/\/$/, '')}${verifyPath}`;
+
+    const pdfBytes = await generateCompletionCertificatePdf({
+      universityName,
+      documentCode,
+      verificationCode,
+      completionDate,
+      studentName: student.name,
+      studentIdNumber: studentProfile?.studentIdNumber ?? 'N/A',
+      departmentName: department?.name ?? 'General Studies',
+      degreeProgram: studentProfile?.degreeProgram ?? 'Undergraduate Program',
+      hostOrganizationName: organization.name,
+      programTitle: program.title,
+      projectTitle: project?.title ?? program.title,
+      companyScore: finalResult.companyScore ?? 'N/A',
+      academicScore: finalResult.academicScore ?? 'N/A',
+      weightedTotal: finalResult.weightedTotal,
+      letterGrade: finalResult.letterGrade,
+      issuedByName: actor.name,
+      verifyUrl,
+    });
+
+    const upload = await uploadPdfBuffer(pdfBytes, {
+      folder: 'internlink/completion-certificates',
+      publicId: documentCode,
+    });
+
+    const created = await documentsRepository.createDocument({
+      applicationId: application.id,
+      studentId: student.id,
+      type: 'COMPLETION_CERTIFICATE',
+      documentCode,
+      verificationCode,
+      cloudinaryUrl: upload.url,
+      cloudinaryPublicId: upload.publicId,
+      issuedById: actor.id,
+      issuedAt: completionDate,
+      metadata: {
+        storage: upload.storage,
+        byteLength: upload.byteLength,
+        universityName,
+        hostOrganizationName: organization.name,
+        programTitle: program.title,
+        projectTitle: project?.title ?? null,
+        weightedTotal: finalResult.weightedTotal,
+        letterGrade: finalResult.letterGrade,
+        verifyPath,
+      },
+    });
+
+    const updatedApplication = await documentsRepository.markApplicationCompleted({
+      applicationId: application.id,
+      fromStatus: application.status,
+      actorId: actor.id,
+      actorRole: actor.role,
+      documentCode,
+    });
+
+    return {
+      document: created,
+      application: updatedApplication,
+      finalResult: {
+        ...finalResult,
+        isPassed: finalResult.passStatus,
+        passStatus: 'PASSED' as const,
+      },
+      downloadUrl: upload.url,
+      storage: upload.storage,
+      verifyPath,
     };
   },
 };
