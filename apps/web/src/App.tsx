@@ -1,4 +1,4 @@
-// Root Refine application configuring providers, React Router, protected layout shell, and role-aware dashboard.
+// Root Refine application wiring all 11 role workspaces and public auth/verification routes.
 import { Authenticated, Refine, useGetIdentity } from '@refinedev/core';
 import routerProvider, {
   CatchAllNavigate,
@@ -6,17 +6,29 @@ import routerProvider, {
   NavigateToResource,
   UnsavedChangesNotifier,
 } from '@refinedev/react-router';
-import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from 'react-router';
 import { Header } from '@/components/layout/Header';
 import { Sidebar } from '@/components/layout/Sidebar';
-import { ClearanceChecklist } from '@/components/shared/ClearanceChecklist';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { APP_NAV_ITEMS, refineResources } from '@/config/resources';
+import { AdminUsersPage } from '@/pages/admin/AdminUsersPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
+import { VerifyDocumentPage } from '@/pages/auth/VerifyDocumentPage';
+import { CompanyAdvisorPage } from '@/pages/company/CompanyAdvisorPage';
+import { CompanyHrPage } from '@/pages/company/CompanyHrPage';
+import { ClearanceOfficePage } from '@/pages/offices/ClearanceOfficePage';
+import { InternshipsExplorePage } from '@/pages/student/InternshipsExplorePage';
+import { MyApplicationsPage } from '@/pages/student/MyApplicationsPage';
+import { StudentProfilePage } from '@/pages/student/StudentProfilePage';
+import { StudentProjectPage } from '@/pages/student/StudentProjectPage';
+import { CoordinatorDashboardPage } from '@/pages/university/CoordinatorDashboardPage';
+import { DeanApprovalsPage } from '@/pages/university/DeanApprovalsPage';
+import { InternshipOfficerPage } from '@/pages/university/InternshipOfficerPage';
+import { UniversityAdvisorPage } from '@/pages/university/UniversityAdvisorPage';
 import { accessControlProvider } from '@/providers/accessControlProvider';
 import { authProvider } from '@/providers/authProvider';
 import { dataProvider } from '@/providers/dataProvider';
@@ -55,12 +67,19 @@ function DashboardOverview() {
             {identity.name}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Signed in as <span className="font-medium text-foreground">{ROLE_LABELS[identity.role]}</span>
+            Signed in as{' '}
+            <span className="font-medium text-foreground">{ROLE_LABELS[identity.role]}</span>
             {identity.organization ? ` · ${identity.organization.name}` : ''}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={identity.organization?.verificationStatus ?? 'VERIFIED'} />
+          <Link
+            to="/verify"
+            className="text-xs font-medium text-primary hover:underline"
+          >
+            Public Document Verifier →
+          </Link>
         </div>
       </div>
 
@@ -80,69 +99,81 @@ function DashboardOverview() {
         ))}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <ShieldCheck className="h-4 w-4 text-primary" />
-              Account & Access Summary
-            </CardTitle>
-            <CardDescription>Verified session hydrated from Better-Auth</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Email</span>
-              <span className="font-medium">{identity.email}</span>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="h-4 w-4 text-primary" />
+            Account & Access Summary
+          </CardTitle>
+          <CardDescription>Verified Better-Auth session</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2 text-sm">
+          <div className="flex justify-between">
+            <span className="text-muted-foreground">Email</span>
+            <span className="font-medium">{identity.email}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-muted-foreground">Role</span>
+            <span className="font-medium">{ROLE_LABELS[identity.role]}</span>
+          </div>
+          {identity.role === 'DEAN' && (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+              Dean approval is required only for placements flagged as escalated, special, or
+              out-of-policy.
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Role</span>
-              <span className="font-medium">{ROLE_LABELS[identity.role]}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Account Status</span>
-              <StatusBadge status={identity.isActive ? 'VERIFIED' : 'REJECTED'} />
-            </div>
-            {identity.role === 'DEAN' && (
-              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                Dean approval is required only for placements flagged as escalated, special, or
-                out-of-policy.
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {['STUDENT', 'DORM_ADMIN', 'FINANCE_OFFICER', 'STUDENT_UNION', 'INTERNSHIP_OFFICER'].includes(
-          identity.role,
-        ) && (
-          <ClearanceChecklist
-            overallStatus="INCOMPLETE"
-            items={[
-              { id: 'preview-dorm', office: 'DORM_ADMIN', status: 'PENDING' },
-              { id: 'preview-finance', office: 'FINANCE_OFFICER', status: 'PENDING' },
-              { id: 'preview-union', office: 'STUDENT_UNION', status: 'PENDING' },
-            ]}
-          />
-        )}
-      </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
-function ModulePlaceholder({ title }: { title: string }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <CheckCircle2 className="h-5 w-5 text-primary" />
-          {title}
-        </CardTitle>
-        <CardDescription>
-          Route shell connected to Refine access control. Interactive module views will be built in
-          Milestone 8.
-        </CardDescription>
-      </CardHeader>
-    </Card>
-  );
+function InternshipsRoute() {
+  const { data: identity } = useGetIdentity<AuthenticatedIdentity>();
+  if (identity?.role === 'DEPT_COORDINATOR') return <CoordinatorDashboardPage />;
+  if (identity?.role === 'COMPANY_HR') return <CompanyHrPage />;
+  if (identity?.role === 'INTERNSHIP_OFFICER' || identity?.role === 'SYSTEM_ADMIN') {
+    return <InternshipOfficerPage />;
+  }
+  return <InternshipsExplorePage />;
+}
+
+function ApplicationsRoute() {
+  const { data: identity } = useGetIdentity<AuthenticatedIdentity>();
+  if (identity?.role === 'DEPT_COORDINATOR') return <CoordinatorDashboardPage />;
+  if (identity?.role === 'COMPANY_HR') return <CompanyHrPage />;
+  if (identity?.role === 'INTERNSHIP_OFFICER') return <InternshipOfficerPage />;
+  return <MyApplicationsPage />;
+}
+
+function ProjectsRoute() {
+  const { data: identity } = useGetIdentity<AuthenticatedIdentity>();
+  if (identity?.role === 'UNIV_ADVISOR') return <UniversityAdvisorPage />;
+  if (identity?.role === 'COMPANY_ADVISOR') return <CompanyAdvisorPage />;
+  if (identity?.role === 'DEPT_COORDINATOR') return <CoordinatorDashboardPage />;
+  if (identity?.role === 'COMPANY_HR') return <CompanyHrPage />;
+  return <StudentProjectPage />;
+}
+
+function ClearancesRoute() {
+  const { data: identity } = useGetIdentity<AuthenticatedIdentity>();
+  if (identity?.role === 'STUDENT') return <MyApplicationsPage />;
+  return <ClearanceOfficePage />;
+}
+
+function DocumentsRoute() {
+  const { data: identity } = useGetIdentity<AuthenticatedIdentity>();
+  if (identity?.role === 'INTERNSHIP_OFFICER' || identity?.role === 'SYSTEM_ADMIN') {
+    return <InternshipOfficerPage />;
+  }
+  return <MyApplicationsPage />;
+}
+
+function AiToolsRoute() {
+  const { data: identity } = useGetIdentity<AuthenticatedIdentity>();
+  if (identity?.role === 'UNIV_ADVISOR') return <UniversityAdvisorPage />;
+  if (identity?.role === 'COMPANY_ADVISOR') return <CompanyAdvisorPage />;
+  return <InternshipsExplorePage />;
 }
 
 export default function App() {
@@ -160,6 +191,10 @@ export default function App() {
         }}
       >
         <Routes>
+          {/* Public Document Authenticity Verification */}
+          <Route path="/verify" element={<VerifyDocumentPage />} />
+
+          {/* Public Auth Routes */}
           <Route
             element={
               <Authenticated key="public-auth" fallback={<Outlet />}>
@@ -171,6 +206,7 @@ export default function App() {
             <Route path="/register" element={<RegisterPage />} />
           </Route>
 
+          {/* Protected Role-Aware App Shell */}
           <Route
             element={
               <Authenticated key="protected-app" fallback={<CatchAllNavigate to="/login" />}>
@@ -180,31 +216,16 @@ export default function App() {
           >
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<DashboardOverview />} />
-            <Route path="/internships" element={<ModulePlaceholder title="Internships" />} />
-            <Route path="/applications" element={<ModulePlaceholder title="Applications" />} />
-            <Route
-              path="/approvals/dean"
-              element={<ModulePlaceholder title="Dean Escalation Queue" />}
-            />
-            <Route
-              path="/clearances"
-              element={<ModulePlaceholder title="Clearances & Accommodation" />}
-            />
-            <Route
-              path="/projects"
-              element={<ModulePlaceholder title="Projects, Reports & Evaluations" />}
-            />
-            <Route
-              path="/documents"
-              element={<ModulePlaceholder title="Official Documents & Verification" />}
-            />
-            <Route path="/ai-tools" element={<ModulePlaceholder title="AI Career Tools" />} />
-            <Route
-              path="/admin/companies"
-              element={<ModulePlaceholder title="Company Approvals" />}
-            />
-            <Route path="/admin/users" element={<ModulePlaceholder title="User Management" />} />
-            <Route path="/profile" element={<ModulePlaceholder title="My Student Profile" />} />
+            <Route path="/internships" element={<InternshipsRoute />} />
+            <Route path="/applications" element={<ApplicationsRoute />} />
+            <Route path="/approvals/dean" element={<DeanApprovalsPage />} />
+            <Route path="/clearances" element={<ClearancesRoute />} />
+            <Route path="/projects" element={<ProjectsRoute />} />
+            <Route path="/documents" element={<DocumentsRoute />} />
+            <Route path="/ai-tools" element={<AiToolsRoute />} />
+            <Route path="/admin/companies" element={<InternshipOfficerPage />} />
+            <Route path="/admin/users" element={<AdminUsersPage />} />
+            <Route path="/profile" element={<StudentProfilePage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
