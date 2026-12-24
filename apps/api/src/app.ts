@@ -7,6 +7,7 @@ import { auth } from './config/auth.js';
 import { env } from './config/env.js';
 import { authArcjetProtection } from './middlewares/arcjet.middleware.js';
 import { errorMiddleware } from './middlewares/error.middleware.js';
+import { aiBridgeRoutes } from './modules/ai-bridge/ai-bridge.routes.js';
 import { applicationsRoutes } from './modules/applications/applications.routes.js';
 import { approvalsRoutes } from './modules/approvals/approvals.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
@@ -49,7 +50,7 @@ export function createApp(): Express {
     });
   });
 
-  // Milestone 2, 3, 4 & 5 versioned API routes
+  // Milestone 2–6 versioned API routes
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/users', usersRoutes);
   app.use('/api/v1/students', studentsRoutes);
@@ -60,6 +61,7 @@ export function createApp(): Express {
   app.use('/api/v1/clearances', clearancesRoutes);
   app.use('/api/v1/documents', documentsRoutes);
   app.use('/api/v1/projects', projectsRoutes);
+  app.use('/api/v1/ai', aiBridgeRoutes);
 
   // 404 handler forwards into global errorMiddleware for consistent JSON shape.
   app.use((_req: Request, _res: Response, next) => {
