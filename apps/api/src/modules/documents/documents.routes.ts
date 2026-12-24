@@ -27,6 +27,15 @@ documentsRoutes.post(
   documentsController.generateAcceptanceLetter,
 );
 
+documentsRoutes.post(
+  '/completion-certificate/:applicationId',
+  requireAuth,
+  authorize('INTERNSHIP_OFFICER'),
+  requireVerifiedOrg,
+  validate({ params: documentApplicationIdParamsSchema }),
+  documentsController.generateCompletionCertificate,
+);
+
 documentsRoutes.get(
   '/applications/:applicationId',
   requireAuth,

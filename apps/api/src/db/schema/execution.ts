@@ -27,6 +27,7 @@ export const weeklyReportStatusEnum = pgEnum('weekly_report_status', [
   'DRAFT',
   'SUBMITTED',
   'REVIEWED',
+  'NEEDS_REVISION',
   'REVISION_REQUESTED',
 ]);
 

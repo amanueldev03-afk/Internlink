@@ -29,6 +29,7 @@ export const applicationStatusEnum = pgEnum('application_status', [
   'DEAN_APPROVED',
   'DEAN_REJECTED',
   'PLACED',
+  'COMPLETED',
 ]);
 
 export const deanApprovalStatusEnum = pgEnum('dean_approval_status', [

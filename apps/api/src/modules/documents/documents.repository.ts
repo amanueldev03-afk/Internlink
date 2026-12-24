@@ -3,13 +3,17 @@ import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../../config/db.js';
 import {
   applications,
+  approvalLogs,
   clearanceItems,
   departments,
+  finalResults,
   internshipPrograms,
   officialDocuments,
   organizations,
+  projects,
   studentProfiles,
   user,
+  type UserRole,
 } from '../../db/schema/index.js';
 
 export const documentsRepository = {
@@ -160,5 +164,52 @@ export const documentsRepository = {
       .limit(1);
 
     return row ?? null;
+  },
+
+  async findFinalResultAndProject(applicationId: string) {
+    const [finalResult] = await db
+      .select()
+      .from(finalResults)
+      .where(eq(finalResults.applicationId, applicationId))
+      .limit(1);
+
+    const [project] = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.applicationId, applicationId))
+      .orderBy(desc(projects.createdAt))
+      .limit(1);
+
+    return {
+      finalResult: finalResult ?? null,
+      project: project ?? null,
+    };
+  },
+
+  async markApplicationCompleted(data: {
+    applicationId: string;
+    fromStatus: (typeof applications.$inferSelect)['status'];
+    actorId: string;
+    actorRole: UserRole;
+    documentCode: string;
+  }) {
+    const [updated] = await db
+      .update(applications)
+      .set({ status: 'COMPLETED' })
+      .where(eq(applications.id, data.applicationId))
+      .returning();
+
+    await db.insert(approvalLogs).values({
+      applicationId: data.applicationId,
+      actorId: data.actorId,
+      actorRole: data.actorRole,
+      stage: 'COMPLETION_CERTIFICATE',
+      decision: 'APPROVED',
+      fromStatus: data.fromStatus,
+      toStatus: 'COMPLETED',
+      comments: `Completion certificate issued (${data.documentCode})`,
+    });
+
+    return updated ?? null;
   },
 };
