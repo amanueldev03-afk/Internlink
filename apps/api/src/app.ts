@@ -1,10 +1,17 @@
-// Constructs the Express app, mounts security middlewares, Better-Auth handler, and health endpoint.
+// Constructs the Express app, mounts security middlewares, Better-Auth, /api/v1 modules, and error handler.
 import { toNodeHandler } from 'better-auth/node';
 import cors from 'cors';
 import express, { type Express, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { auth } from './config/auth.js';
 import { env } from './config/env.js';
+import { authArcjetProtection } from './middlewares/arcjet.middleware.js';
+import { errorMiddleware } from './middlewares/error.middleware.js';
+import { authRoutes } from './modules/auth/auth.routes.js';
+import { companiesRoutes } from './modules/companies/companies.routes.js';
+import { studentsRoutes } from './modules/students/students.routes.js';
+import { usersRoutes } from './modules/users/users.routes.js';
+import { ApiError } from './shared/errors/ApiError.js';
 
 export function createApp(): Express {
   const app = express();
@@ -22,7 +29,7 @@ export function createApp(): Express {
   );
 
   // Better-Auth must be mounted BEFORE express.json() so it can consume raw request bodies.
-  app.all('/api/auth/{*splat}', toNodeHandler(auth));
+  app.all('/api/auth/{*splat}', authArcjetProtection, toNodeHandler(auth));
 
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
@@ -36,12 +43,18 @@ export function createApp(): Express {
     });
   });
 
-  app.use((_req: Request, res: Response) => {
-    res.status(404).json({
-      status: 'error',
-      message: 'Route not found',
-    });
+  // Milestone 2 versioned API routes
+  app.use('/api/v1/auth', authRoutes);
+  app.use('/api/v1/users', usersRoutes);
+  app.use('/api/v1/students', studentsRoutes);
+  app.use('/api/v1/companies', companiesRoutes);
+
+  // 404 handler forwards into global errorMiddleware for consistent JSON shape.
+  app.use((_req: Request, _res: Response, next) => {
+    next(ApiError.notFound('Route not found'));
   });
+
+  app.use(errorMiddleware);
 
   return app;
 }

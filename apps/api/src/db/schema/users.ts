@@ -203,9 +203,24 @@ export const studentProfiles = pgTable(
     studentIdNumber: text('student_id_number').notNull().unique(),
     gender: genderEnum('gender'),
     academicYear: integer('academic_year').notNull(),
+    graduationYear: integer('graduation_year'),
     cgpa: numeric('cgpa', { precision: 3, scale: 2 }),
     degreeProgram: text('degree_program'),
     skills: jsonb('skills').$type<string[]>().notNull().default([]),
+    softSkills: jsonb('soft_skills').$type<string[]>().notNull().default([]),
+    projects: jsonb('projects')
+      .$type<
+        {
+          title: string;
+          description?: string;
+          url?: string;
+          technologies?: string[];
+        }[]
+      >()
+      .notNull()
+      .default([]),
+    interests: jsonb('interests').$type<string[]>().notNull().default([]),
+    careerGoals: text('career_goals'),
     bio: text('bio'),
     cvUrl: text('cv_url'),
     cvPublicId: text('cv_public_id'),
