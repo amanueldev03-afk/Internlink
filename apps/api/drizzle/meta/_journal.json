@@ -8,6 +8,13 @@
       "when": 1798032307426,
       "tag": "0000_giant_machine_man",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798109006265,
+      "tag": "0001_silky_paladin",
+      "breakpoints": true
     }
   ]
 }
