@@ -18,11 +18,16 @@ export const applicationStatusEnum = pgEnum('application_status', [
   'DRAFT',
   'SUBMITTED',
   'UNDER_REVIEW',
+  'SHORTLISTED',
   'INTERVIEWING',
+  'COMPANY_ACCEPTED',
+  'DEPT_APPROVED',
   'ACCEPTED',
   'REJECTED',
   'WITHDRAWN',
   'ESCALATED_TO_DEAN',
+  'DEAN_APPROVED',
+  'DEAN_REJECTED',
   'PLACED',
 ]);
 
