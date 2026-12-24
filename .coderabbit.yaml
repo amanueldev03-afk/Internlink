@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+
+reviews:
+  profile: "assertive"
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "apps/api/src/modules/**/*.ts"
+      instructions: >
+        Enforce strict layered Clean Architecture: routes -> controller -> service -> repository.
+        Controllers must only parse/validate input (Zod) and delegate to services; services hold
+        business rules (including conditional DEAN escalation only for flagged/out-of-policy
+        placements); repositories contain only Drizzle ORM queries. Verify RBAC middleware covers
+        all 11 roles and Better-Auth session checks are never bypassed.
+    - path: "apps/api/src/db/schema/**/*.ts"
+      instructions: >
+        Review Drizzle ORM PostgreSQL (Neon serverless) schemas for normalized relations, proper
+        foreign keys, cascade rules, unique constraints, indexes on hot lookup columns, and strict
+        enum alignment with the 11 InternLink roles.
+    - path: "apps/api/src/middlewares/**/*.ts"
+      instructions: >
+        Check Express middleware ordering, Arcjet rate-limiting/bot-protection coverage, Zod error
+        formatting, Better-Auth session validation, fail-closed RBAC enforcement, and safe error
+        responses that never leak stack traces or secrets.
+    - path: "apps/web/src/**/*.{ts,tsx}"
+      instructions: >
+        Review React, TypeScript, Refine Core, Tailwind CSS, and shadcn/ui code for strict type
+        safety, Refine provider contracts (authProvider, dataProvider, accessControlProvider),
+        role-based UI gating matching the API RBAC matrix, accessibility, and clean component reuse.
+    - path: "apps/ai-service/**/*.py"
+      instructions: >
+        Review Python FastAPI code for Pydantic v2 schema validation, internal service-to-service
+        auth verification, 100% offline/local NLP/ML dependencies (pdfplumber, scikit-learn,
+        sentence-transformers — no paid external LLM APIs), safe file/memory handling, and clear
+        error handling.
+    - path: "**/.env.example"
+      instructions: "Ensure no real credentials, tokens, or secrets are committed."
+
+chat:
+  auto_reply: true
+

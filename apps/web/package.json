@@ -1,0 +1,7 @@
+{
+  "name": "@internlink/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "InternLink React + Vite + Refine Core + Tailwind + shadcn/ui SPA"
+}
