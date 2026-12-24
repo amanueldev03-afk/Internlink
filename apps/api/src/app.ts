@@ -7,8 +7,11 @@ import { auth } from './config/auth.js';
 import { env } from './config/env.js';
 import { authArcjetProtection } from './middlewares/arcjet.middleware.js';
 import { errorMiddleware } from './middlewares/error.middleware.js';
+import { applicationsRoutes } from './modules/applications/applications.routes.js';
+import { approvalsRoutes } from './modules/approvals/approvals.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { companiesRoutes } from './modules/companies/companies.routes.js';
+import { internshipsRoutes } from './modules/internships/internships.routes.js';
 import { studentsRoutes } from './modules/students/students.routes.js';
 import { usersRoutes } from './modules/users/users.routes.js';
 import { ApiError } from './shared/errors/ApiError.js';
@@ -43,11 +46,14 @@ export function createApp(): Express {
     });
   });
 
-  // Milestone 2 versioned API routes
+  // Milestone 2 & 3 versioned API routes
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/users', usersRoutes);
   app.use('/api/v1/students', studentsRoutes);
   app.use('/api/v1/companies', companiesRoutes);
+  app.use('/api/v1/internships', internshipsRoutes);
+  app.use('/api/v1/applications', applicationsRoutes);
+  app.use('/api/v1/approvals', approvalsRoutes);
 
   // 404 handler forwards into global errorMiddleware for consistent JSON shape.
   app.use((_req: Request, _res: Response, next) => {

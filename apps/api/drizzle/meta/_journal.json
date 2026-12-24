@@ -15,6 +15,13 @@
       "when": 1798109006265,
       "tag": "0001_silky_paladin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798109788166,
+      "tag": "0002_wonderful_nightmare",
+      "breakpoints": true
     }
   ]
 }
