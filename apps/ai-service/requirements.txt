@@ -1,0 +1,1 @@
+# Offline Python ML/NLP dependencies (FastAPI, pdfplumber, scikit-learn, sentence-transformers).
