@@ -22,9 +22,10 @@ import { ApiError } from './shared/errors/ApiError.js';
 
 export function createApp(): Express {
   const app = express();
+  app.set('trust proxy', 1);
 
   const allowedOrigins = env.CORS_ORIGIN.split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
   app.use(helmet());

@@ -1,7 +1,7 @@
 // Shared Axios instance configured with API base URL, credentials for Better-Auth cookies, and error formatting.
 import axios, { AxiosError } from 'axios';
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '');
 
 export const apiClient = axios.create({
   // Empty string uses Vite's /api dev proxy (same-origin cookies); explicit URL works in production.

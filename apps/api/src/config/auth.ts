@@ -6,7 +6,7 @@ import { db } from './db.js';
 import { env } from './env.js';
 
 const trustedOrigins = env.CORS_ORIGIN.split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
 export const auth = betterAuth({
@@ -20,7 +20,7 @@ export const auth = betterAuth({
     },
   }),
   secret: env.BETTER_AUTH_SECRET,
-  baseURL: env.BETTER_AUTH_URL,
+  baseURL: env.BETTER_AUTH_URL.replace(/\/+$/, ''),
   trustedOrigins,
   emailAndPassword: {
     enabled: true,
@@ -60,6 +60,11 @@ export const auth = betterAuth({
   },
   advanced: {
     useSecureCookies: env.NODE_ENV === 'production',
+    defaultCookieAttributes: {
+      sameSite: env.NODE_ENV === 'production' ? 'none' : 'lax',
+      secure: env.NODE_ENV === 'production',
+      httpOnly: true,
+    },
   },
 });
 
