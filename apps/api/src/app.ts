@@ -10,7 +10,9 @@ import { errorMiddleware } from './middlewares/error.middleware.js';
 import { applicationsRoutes } from './modules/applications/applications.routes.js';
 import { approvalsRoutes } from './modules/approvals/approvals.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
+import { clearancesRoutes } from './modules/clearances/clearances.routes.js';
 import { companiesRoutes } from './modules/companies/companies.routes.js';
+import { documentsRoutes } from './modules/documents/documents.routes.js';
 import { internshipsRoutes } from './modules/internships/internships.routes.js';
 import { studentsRoutes } from './modules/students/students.routes.js';
 import { usersRoutes } from './modules/users/users.routes.js';
@@ -46,7 +48,7 @@ export function createApp(): Express {
     });
   });
 
-  // Milestone 2 & 3 versioned API routes
+  // Milestone 2, 3 & 4 versioned API routes
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/users', usersRoutes);
   app.use('/api/v1/students', studentsRoutes);
@@ -54,6 +56,8 @@ export function createApp(): Express {
   app.use('/api/v1/internships', internshipsRoutes);
   app.use('/api/v1/applications', applicationsRoutes);
   app.use('/api/v1/approvals', approvalsRoutes);
+  app.use('/api/v1/clearances', clearancesRoutes);
+  app.use('/api/v1/documents', documentsRoutes);
 
   // 404 handler forwards into global errorMiddleware for consistent JSON shape.
   app.use((_req: Request, _res: Response, next) => {

@@ -3,6 +3,7 @@ import type { AuthenticatedUser } from '../../middlewares/auth.middleware.js';
 import { ApiError } from '../../shared/errors/ApiError.js';
 import { logger } from '../../shared/utils/logger.js';
 import { buildPaginatedResult, type PaginationParams } from '../../shared/utils/pagination.js';
+import { clearancesService } from '../clearances/clearances.service.js';
 import { approvalsRepository } from './approvals.repository.js';
 
 export interface CompanyReviewInput {
@@ -280,8 +281,25 @@ export const approvalsService = {
         comments: input.comments?.trim() ?? 'Final institutional placement approved',
       });
 
+      // Automatically initialize the 3 required office clearances (DORM_ADMIN, FINANCE_OFFICER, STUDENT_UNION).
+      let clearanceChecklist: Awaited<
+        ReturnType<typeof clearancesService.initializeChecklistForPlacedApplication>
+      > | null = null;
+      try {
+        clearanceChecklist = await clearancesService.initializeChecklistForPlacedApplication(
+          application.id,
+          application.studentId,
+        );
+      } catch (clearanceError) {
+        logger.error('Failed to auto-initialize clearance checklist after placement', {
+          applicationId: application.id,
+          error: clearanceError instanceof Error ? clearanceError.message : String(clearanceError),
+        });
+      }
+
       return {
         ...result,
+        clearanceChecklist,
         program: {
           id: reservedProgram.id,
           slots: reservedProgram.slots,
